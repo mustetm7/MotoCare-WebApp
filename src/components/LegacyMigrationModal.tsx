@@ -285,8 +285,8 @@ export const LegacyMigrationModal: React.FC<LegacyMigrationModalProps> = ({
   // Conflict-only review mode if no dryRun pending
   if (!dryRun && conflictsToShow.length > 0) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150">
-        <div className="w-full max-w-2xl bg-white rounded-3xl p-4 sm:p-6 space-y-4 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-150">
+        <div className="w-full max-w-2xl my-auto bg-white rounded-3xl p-4 sm:p-6 space-y-4 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
@@ -343,8 +343,8 @@ export const LegacyMigrationModal: React.FC<LegacyMigrationModalProps> = ({
   if (!dryRun) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full max-w-2xl bg-white rounded-3xl p-4 sm:p-6 space-y-4 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-150">
+      <div className="w-full max-w-2xl my-auto bg-white rounded-3xl p-4 sm:p-6 space-y-4 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -381,7 +381,7 @@ export const LegacyMigrationModal: React.FC<LegacyMigrationModalProps> = ({
         </div>
 
         {/* Dry-Run Summary Counts */}
-        <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="grid grid-cols-1 xs:grid-cols-3 gap-2 text-center">
           <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80">
             <Bike className="w-4 h-4 text-[#FF6B00] mx-auto mb-1" />
             <div className="text-sm font-black text-slate-900">
@@ -415,33 +415,33 @@ export const LegacyMigrationModal: React.FC<LegacyMigrationModalProps> = ({
               {dryRun.eligibleMotorcycles.map((bike) => (
                 <label
                   key={bike.id}
-                  className={`flex items-center justify-between p-2.5 rounded-2xl border text-xs cursor-pointer transition-colors ${
+                  className={`flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl border text-xs cursor-pointer transition-colors ${
                     dryRun.requiresQuotaSelection && selectedBikeId === bike.id
                       ? 'border-[#FF6B00] bg-orange-50/50'
                       : 'border-slate-200 bg-white'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     {dryRun.requiresQuotaSelection && (
                       <input
                         type="radio"
                         name="freeQuotaSelectedBike"
                         checked={selectedBikeId === bike.id}
                         onChange={() => setSelectedBikeId(bike.id)}
-                        className="accent-[#FF6B00]"
+                        className="accent-[#FF6B00] shrink-0"
                       />
                     )}
-                    <div>
-                      <div className="font-bold text-slate-900">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 break-words">
                         {bike.year} {bike.brand} {bike.model}{' '}
                         {bike.nickname ? `"${bike.nickname}"` : ''}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-slate-500 break-words">
                         Plate: {bike.licensePlate || 'Unregistered'} • Odometer: {bike.odometer.toLocaleString()} km
                       </div>
                     </div>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 shrink-0">
                     Local
                   </span>
                 </label>
@@ -459,15 +459,15 @@ export const LegacyMigrationModal: React.FC<LegacyMigrationModalProps> = ({
         {/* Side-by-Side Field Diff View when Conflicts are Detected */}
         {conflictsToShow.length > 0 && (
           <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="font-bold flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-bold flex items-center gap-1.5 min-w-0">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>{conflictsToShow.length} Odometer/Timestamp Conflict(s) Detected — Side-by-Side Diff</span>
+                <span className="break-words">{conflictsToShow.length} Odometer/Timestamp Conflict(s) Detected — Side-by-Side Diff</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowDiffsOnly((prev) => !prev)}
-                className="px-2 py-0.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold text-[10px] cursor-pointer"
+                className="px-2 py-0.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold text-[10px] cursor-pointer shrink-0"
               >
                 {showDiffsOnly ? 'Show All Fields' : 'Changes Only'}
               </button>

@@ -252,9 +252,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white border-b border-slate-100 shadow-sm">
-      <div className="max-w-2xl lg:max-w-4xl mx-auto px-3 sm:px-6">
-        <div className="flex items-center justify-between min-h-[60px] sm:h-16 py-1.5 sm:py-0 gap-1.5 sm:gap-3">
+    <header className="sticky top-0 z-40 w-full max-w-full bg-white border-b border-slate-100 shadow-sm">
+      <div className="max-w-2xl lg:max-w-4xl mx-auto px-2.5 xs:px-3.5 sm:px-6">
+        <div
+          data-testid="navbar-top-row"
+          className="flex flex-wrap md:flex-nowrap items-center justify-between min-h-[56px] md:h-16 py-1.5 md:py-0 gap-x-2 gap-y-1.5 sm:gap-2.5 md:gap-3"
+        >
           {/* Logo & App Name - Clicking returns to Welcome Homepage */}
           <button
             type="button"
@@ -263,7 +266,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               if (onGoToHome) onGoToHome();
               else onTabChange('garage');
             }}
-            className="flex items-center gap-2 sm:gap-2.5 text-left group shrink-0 min-w-0"
+            className="flex items-center gap-1.5 xs:gap-2 sm:gap-2.5 text-left group min-w-0 shrink cursor-pointer"
             title="Go to Home / Welcome"
           >
             {/* Official MotoCare Logo Image */}
@@ -275,18 +278,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <div className="min-w-0">
               <div className="flex items-center gap-1 leading-none">
-                <span className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 group-hover:text-black">
+                <span className="text-base xs:text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 group-hover:text-black">
                   Moto<span className="text-[#FF6B00]">Care</span>
                 </span>
               </div>
-              <div className="text-[8px] sm:text-[9.5px] font-bold text-slate-400 tracking-wider uppercase mt-0.5 truncate max-w-[130px] sm:max-w-none">
+              <div className="hidden xs:block text-[8px] sm:text-[9.5px] font-bold text-slate-400 tracking-wider uppercase mt-0.5 truncate max-w-[115px] sm:max-w-[130px] lg:max-w-none">
                 MAINTENANCE • REMINDERS • MORE
               </div>
             </div>
           </button>
 
-          {/* Right Header Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Right Header Controls - Wraps gracefully on narrow and intermediate viewports (320px–767px) so upper-right buttons are never clipped */}
+          <div
+            data-testid="navbar-right-controls"
+            className="flex flex-wrap items-center justify-end gap-1 xs:gap-1.5 sm:gap-1.5 md:gap-2 ml-auto min-w-0 max-w-full"
+          >
             {/* In-App PWA Install Button (Android & iOS) */}
             <PWAInstallButton variant="header" />
 
@@ -296,7 +302,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 data-testid="user-settings-button"
                 onClick={() => setSettingsMenuOpen((prev) => !prev)}
-                className="p-1.5 sm:p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors relative cursor-pointer"
+                className="min-h-[36px] min-w-[36px] p-1.5 sm:p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors relative cursor-pointer flex items-center justify-center"
                 title="User Settings"
                 aria-label="Open user settings"
               >
@@ -306,7 +312,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {settingsMenuOpen && (
                 <div
                   data-testid="user-settings-menu"
-                  className="fixed inset-x-2.5 top-16 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 sm:mt-2 sm:w-64 max-w-[calc(100vw-1.25rem)] bg-white border border-slate-100 rounded-2xl shadow-2xl p-3.5 z-50 text-xs space-y-2.5 animate-in fade-in zoom-in-95 duration-100"
+                  className="fixed inset-x-2.5 top-16 md:inset-x-auto md:top-full md:absolute md:right-0 md:mt-2 md:w-64 max-w-[calc(100vw-1.25rem)] bg-white border border-slate-100 rounded-2xl shadow-2xl p-3.5 z-50 text-xs space-y-2.5 animate-in fade-in zoom-in-95 duration-100"
                 >
                   <div className="font-extrabold text-slate-900 pb-2 border-b border-slate-100 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
@@ -406,14 +412,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 data-testid="notification-bell-button"
                 onClick={() => setBellOpen(!bellOpen)}
-                className="p-1.5 sm:p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors relative cursor-pointer"
+                className="min-h-[36px] min-w-[36px] p-1.5 sm:p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors relative cursor-pointer flex items-center justify-center"
                 title="Notifications"
                 aria-label="View maintenance notifications"
               >
                 <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
                 {totalAlertCount > 0 && (
                   <span
-                    className={`absolute top-1 sm:top-1.5 right-1 sm:right-1.5 w-2 h-2 rounded-full ring-2 ring-white animate-pulse ${
+                    className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-white animate-pulse ${
                       overdueCount > 0 ? 'bg-red-500' : 'bg-amber-500'
                     }`}
                   />
@@ -423,9 +429,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               {bellOpen && (
                 <div
                   data-testid="notification-bell-dropdown"
-                  className="fixed inset-x-2.5 top-16 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 sm:mt-2 sm:w-80 max-w-[calc(100vw-1.25rem)] bg-white rounded-3xl shadow-2xl border border-slate-100 p-4 z-50 text-xs space-y-3 animate-in fade-in zoom-in-95 duration-100"
+                  className="fixed inset-x-2.5 top-16 md:inset-x-auto md:top-full md:absolute md:right-0 md:mt-2 md:w-80 max-w-[calc(100vw-1.25rem)] bg-white rounded-3xl shadow-2xl border border-slate-100 p-4 z-50 text-xs space-y-3 animate-in fade-in zoom-in-95 duration-100"
                 >
-                  <div className="font-extrabold text-slate-900 pb-2 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div className="font-extrabold text-slate-900 pb-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                       <Bell className="w-4 h-4 text-[#FF6B00]" />
                       <span>Maintenance Alerts</span>
@@ -462,13 +468,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </span>
                     </div>
 
-                    <div className="flex gap-1.5 pt-0.5">
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {notifPerm !== 'granted' && (
                         <button
                           type="button"
                           data-testid="enable-push-notifications-btn"
                           onClick={handleRequestPermission}
-                          className="flex-1 py-1.5 px-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] rounded-xl transition-colors shadow-sm cursor-pointer"
+                          className="flex-1 min-w-[110px] py-1.5 px-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] rounded-xl transition-colors shadow-sm cursor-pointer"
                         >
                           Enable Browser Alerts
                         </button>
@@ -477,7 +483,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         type="button"
                         data-testid="test-push-vibration-btn"
                         onClick={handleTestAlert}
-                        className={`flex-1 py-1.5 px-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[10px] rounded-xl transition-colors shadow-2xs flex items-center justify-center gap-1 cursor-pointer ${
+                        className={`flex-1 min-w-[110px] py-1.5 px-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[10px] rounded-xl transition-colors shadow-2xs flex items-center justify-center gap-1 cursor-pointer ${
                           testingVibration ? 'animate-bounce text-[#FF6B00]' : ''
                         }`}
                       >
@@ -497,9 +503,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                             key={rem.id}
                             className="p-2.5 bg-red-50/70 border border-red-200 rounded-2xl text-left space-y-1"
                           >
-                            <div className="flex items-center justify-between text-[10px]">
+                            <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
                               <span className="font-extrabold text-red-700 flex items-center gap-1">
-                                <AlertTriangle className="w-3 h-3" />
+                                <AlertTriangle className="w-3 h-3 shrink-0" />
                                 <span>OVERDUE by {Math.abs(overdueKm).toLocaleString()} km</span>
                               </span>
                               <span className="text-slate-400 font-mono">
@@ -532,9 +538,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                             data-testid="approaching-notification-item"
                             className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-2xl text-left space-y-1"
                           >
-                            <div className="flex items-center justify-between text-[10px]">
+                            <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
                               <span className="font-extrabold text-amber-800 flex items-center gap-1">
-                                <Bell className="w-3 h-3 text-[#FF6B00]" />
+                                <Bell className="w-3 h-3 text-[#FF6B00] shrink-0" />
                                 <span>DUE SOON in {remainingKm.toLocaleString()} km</span>
                               </span>
                               <span className="text-slate-400 font-mono">
@@ -573,13 +579,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             {/* Upgrade & Motorcycle Nickname Container - Explicitly anchored stack */}
-            <div className="relative flex flex-col items-end justify-center shrink-0 min-w-0" ref={dropdownRef}>
+            <div className="relative flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0" ref={dropdownRef}>
+              <div className="flex flex-col items-end justify-center shrink-0 min-w-0">
               {/* UPGRADE / PRO Button & Google User Avatar */}
-              <div className="flex items-center gap-1 sm:gap-1.5">
+              <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
                 {/* Cloud Sync Status Indicator (Synced, Syncing, Offline Cache, Sync Error) */}
                 {user && (
                   <button
                     type="button"
+                    data-testid="cloud-sync-status-btn"
                     onClick={() => {
                       if (pendingConflictsCount > 0 && onOpenConflictReview) {
                         onOpenConflictReview();
@@ -587,7 +595,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         onRetrySync();
                       }
                     }}
-                    className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg text-[9px] sm:text-[10px] font-bold flex items-center gap-1 border transition-colors shrink-0 ${
+                    className={`min-h-[32px] sm:min-h-[34px] px-2 py-1 rounded-xl text-[9px] sm:text-[10px] font-bold flex items-center justify-center gap-1 border transition-colors shrink-0 ${
                       syncStatus === 'sync_error'
                         ? 'bg-red-50 text-red-700 border-red-200 cursor-pointer'
                         : syncStatus === 'offline_cache'
@@ -607,7 +615,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     }
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                         syncStatus === 'sync_error'
                           ? 'bg-red-500'
                           : syncStatus === 'offline_cache'
@@ -617,7 +625,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           : 'bg-emerald-500'
                       }`}
                     />
-                    <span className="hidden xs:inline">
+                    <span className="hidden md:inline">
                       {syncStatus === 'sync_error'
                         ? 'Sync Error'
                         : syncStatus === 'offline_cache'
@@ -633,11 +641,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {isExactAdmin && onOpenAdminPortal && (
                   <button
                     type="button"
+                    data-testid="navbar-admin-portal-btn"
                     onClick={() => {
                       sounds.playClick();
                       onOpenAdminPortal();
                     }}
-                    className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl bg-gradient-to-r from-amber-500 to-[#FF6B00] hover:from-amber-600 hover:to-[#e05e00] text-slate-950 font-black text-[10px] sm:text-xs flex items-center gap-1 shadow-md shadow-orange-500/25 transition-all shrink-0 cursor-pointer active:scale-95"
+                    className="min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl bg-gradient-to-r from-amber-500 to-[#FF6B00] hover:from-amber-600 hover:to-[#e05e00] text-slate-950 font-black text-[10px] sm:text-xs flex items-center gap-1 shadow-md shadow-orange-500/25 transition-all shrink-0 cursor-pointer active:scale-95"
                     title="Administrator access only"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 text-slate-950 shrink-0" />
@@ -648,8 +657,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {isPro ? (
                   <button
                     type="button"
+                    data-testid="navbar-pro-badge-btn"
                     onClick={onOpenPaywall}
-                    className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] sm:text-xs font-extrabold flex items-center gap-1 transition-all shadow-2xs leading-none shrink-0"
+                    className="min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] sm:text-xs font-extrabold flex items-center gap-1 transition-all shadow-2xs leading-none shrink-0 cursor-pointer"
                     title="MotoCare Pro Active - Tap to view subscription"
                   >
                     <span className="text-amber-500 text-[11px]">★</span>
@@ -658,8 +668,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 ) : (
                   <button
                     type="button"
+                    data-testid="navbar-upgrade-btn"
                     onClick={onOpenPaywall}
-                    className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] sm:text-xs font-extrabold flex items-center gap-1 shadow-2xs transition-all leading-none shrink-0"
+                    className="min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] sm:text-xs font-extrabold flex items-center gap-1 shadow-2xs transition-all leading-none shrink-0 cursor-pointer"
                     title="Upgrade to MotoCare Pro"
                   >
                     <span className="text-amber-500 text-[11px]">★</span>
@@ -668,12 +679,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
 
                 {/* Real Firebase Google User Avatar / Sign-In Button */}
-                <div className="relative" ref={userContainerRef}>
+                <div className="relative shrink-0" ref={userContainerRef}>
                   {user ? (
                     <button
                       type="button"
+                      data-testid="navbar-user-avatar-btn"
                       onClick={() => setUserMenuOpen(!userMenuOpen)}
-                      className="w-6 h-6 sm:w-7 sm:h-7 rounded-full overflow-hidden border border-slate-200 hover:ring-2 hover:ring-[#FF6B00] transition-all shrink-0 cursor-pointer"
+                      className="w-8 h-8 sm:w-8 sm:h-8 rounded-full overflow-hidden border border-slate-200 hover:ring-2 hover:ring-[#FF6B00] transition-all shrink-0 cursor-pointer flex items-center justify-center"
                       title={`Signed in as ${user.displayName || user.email}`}
                       aria-label={`Account menu for ${user.displayName || user.email}`}
                     >
@@ -688,6 +700,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   ) : (
                     <button
                       type="button"
+                      data-testid="navbar-signin-btn"
                       onClick={() => {
                         if (onOpenAuthScreen) {
                           onOpenAuthScreen('signin');
@@ -695,22 +708,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                           signIn();
                         }
                       }}
-                      className="px-2 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[10px] sm:text-xs font-bold flex items-center gap-1 shadow-2xs transition-all leading-none shrink-0 cursor-pointer"
+                      className="min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[10px] sm:text-xs font-bold flex items-center gap-1 shadow-2xs transition-all leading-none shrink-0 cursor-pointer"
                       title="Sign In to sync garage across devices"
                     >
-                      <svg className="w-3 h-3" viewBox="0 0 24 24">
+                      <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24">
                         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
                         <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
                         <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
                         <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
                       </svg>
-                      <span className="hidden xs:inline">Sign In</span>
+                      <span>Sign In</span>
                     </button>
                   )}
 
                   {/* User Profile Dropdown Menu */}
                   {user && userMenuOpen && (
-                    <div className="fixed inset-x-2.5 top-16 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 sm:mt-2 sm:w-60 max-w-[calc(100vw-1.25rem)] bg-white border border-slate-100 rounded-2xl shadow-xl p-3 z-50 text-xs space-y-2 animate-in fade-in">
+                    <div className="fixed inset-x-2.5 top-16 md:inset-x-auto md:top-full md:absolute md:right-0 md:mt-2 md:w-60 max-w-[calc(100vw-1.25rem)] bg-white border border-slate-100 rounded-2xl shadow-xl p-3 z-50 text-xs space-y-2 animate-in fade-in">
                       <div className="border-b border-slate-100 pb-2">
                         <div className="font-extrabold text-slate-800 truncate">{user.displayName || 'MotoCare Rider'}</div>
                         <div className="text-[10px] text-slate-400 truncate">{user.email}</div>
@@ -816,8 +829,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               {activeBike && activeBike.id && (
                 <button
                   type="button"
+                  data-testid="mobile-bike-switcher-btn"
                   onClick={() => setBikeMenuOpen(!bikeMenuOpen)}
-                  className="sm:hidden mt-1 px-1.5 py-0.5 rounded-md bg-orange-50/90 hover:bg-orange-100 border border-orange-200/90 text-[10px] font-bold text-[#FF6B00] hover:text-[#d44d00] transition-all flex items-center gap-1 max-w-[96px] xs:max-w-[120px] truncate shadow-2xs cursor-pointer active:scale-95 leading-none shrink-0"
+                  className="sm:hidden mt-1 px-2 py-0.5 min-h-[24px] rounded-md bg-orange-50/90 hover:bg-orange-100 border border-orange-200/90 text-[10px] font-bold text-[#FF6B00] hover:text-[#d44d00] transition-all flex items-center gap-1 max-w-[130px] truncate shadow-2xs cursor-pointer active:scale-95 leading-none shrink-0"
                   title="Switch Active Motorcycle"
                 >
                   <span
@@ -830,10 +844,33 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <ChevronDown className="w-2.5 h-2.5 text-orange-400 shrink-0" />
                 </button>
               )}
+              </div>
+
+              {/* Desktop-only Garage Switcher Pill */}
+              {motorcycles.length > 0 && (
+                <div className="hidden sm:block shrink-0">
+                  <button
+                    type="button"
+                    data-testid="desktop-bike-switcher-btn"
+                    onClick={() => setBikeMenuOpen(!bikeMenuOpen)}
+                    className="flex items-center gap-1.5 px-2 md:px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium border border-slate-200 cursor-pointer"
+                    title="Switch Motorcycle"
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: activeBike?.customColorBadge || '#00C5FF' }}
+                    />
+                    <span className="max-w-[78px] md:max-w-[110px] truncate font-bold text-slate-800">
+                      {activeBike?.nickname ? `'${activeBike.nickname}'` : activeBike?.model || 'My Bike'}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  </button>
+                </div>
+              )}
 
               {/* Shared Garage Switcher Dropdown (for mobile & desktop) */}
               {bikeMenuOpen && (
-                <div className="fixed inset-x-2.5 top-16 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 sm:mt-2 sm:w-64 max-w-[calc(100vw-1.25rem)] bg-white border border-slate-100 rounded-2xl shadow-xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
+                <div className="fixed inset-x-2.5 top-16 md:inset-x-auto md:top-full md:absolute md:right-0 md:mt-2 md:w-64 max-w-[calc(100vw-1.25rem)] bg-white border border-slate-100 rounded-2xl shadow-xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                   <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 flex items-center justify-between">
                     <span>Garage Bikes ({motorcycles.length})</span>
                     {!isPro && <span className="text-[#FF6B00]">Free (1 bike)</span>}
@@ -885,27 +922,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
               )}
             </div>
-
-            {/* Desktop-only Garage Switcher Pill */}
-            {motorcycles.length > 0 && (
-              <div className="hidden sm:block">
-                <button
-                  type="button"
-                  onClick={() => setBikeMenuOpen(!bikeMenuOpen)}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium border border-slate-200"
-                  title="Switch Motorcycle"
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: activeBike?.customColorBadge || '#00C5FF' }}
-                  />
-                  <span className="max-w-[110px] truncate font-bold text-slate-800">
-                    {activeBike?.nickname ? `'${activeBike.nickname}'` : activeBike?.model || 'My Bike'}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                </button>
-              </div>
-            )}
           </div>
         </div>
       </div>

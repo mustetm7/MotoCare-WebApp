@@ -58,15 +58,15 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
         <div className="absolute -top-12 -right-12 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none animate-pulse" />
 
         <div className="relative z-10 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-3.5 w-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span className="relative flex h-3.5 w-3.5 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
                 <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-amber-200" />
               </span>
-              <div className="flex items-center gap-1.5 font-extrabold text-xs uppercase tracking-wider text-amber-100">
-                <Clock className="w-4 h-4 text-white" />
-                <span>
+              <div className="flex items-center gap-1.5 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider text-amber-100 min-w-0">
+                <Clock className="w-4 h-4 text-white shrink-0" />
+                <span className="truncate">
                   {approachingReminders.length > 1
                     ? `${approachingReminders.length} Maintenance Tasks Approaching!`
                     : 'Maintenance Reminder Approaching!'}
@@ -74,24 +74,24 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
               <button
                 type="button"
                 data-testid="approaching-banner-push-btn"
                 onClick={handleTriggerApproachingAlert}
-                className={`p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                className={`min-h-[34px] px-2 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                   vibrating ? 'animate-bounce text-amber-200' : ''
                 }`}
                 title="Send Push Notification & Vibrate"
               >
-                <Bell className="w-3.5 h-3.5" />
+                <Bell className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden xs:inline">Notify</span>
               </button>
 
               <button
                 type="button"
                 onClick={onDismiss}
-                className="p-1.5 rounded-xl text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+                className="min-h-[34px] min-w-[34px] p-1.5 rounded-xl text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer flex items-center justify-center shrink-0"
                 title="Dismiss Alert"
                 aria-label="Dismiss approaching maintenance alert"
               >
@@ -101,7 +101,7 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
           </div>
 
           <div className="space-y-1">
-            <h4 className="text-base sm:text-lg font-black leading-tight drop-shadow-sm">
+            <h4 className="text-base sm:text-lg font-black leading-tight drop-shadow-sm break-words">
               {primaryApproaching.title}
             </h4>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-orange-50">
@@ -121,15 +121,15 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
           </div>
 
           {approachingReminders.length > 1 && (
-            <div className="text-[11px] text-orange-50 bg-black/20 rounded-xl px-3 py-1.5 flex items-center justify-between">
-              <span>
+            <div className="text-[11px] text-orange-50 bg-black/20 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="min-w-0 break-words">
                 Also due soon:{' '}
                 {approachingReminders
                   .slice(1)
                   .map((r) => `${r.title} (${Math.max(1, r.nextDueOdo - bike.odometer)} km left)`)
                   .join(', ')}
               </span>
-              <span className="font-bold text-amber-200 shrink-0 ml-2">
+              <span className="font-bold text-amber-200 shrink-0">
                 +{approachingReminders.length - 1} more
               </span>
             </div>
@@ -142,9 +142,9 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
                 sounds.playSuccess();
                 onOpenServiceModal(primaryApproaching);
               }}
-              className="flex-1 py-2.5 px-4 bg-white hover:bg-amber-50 text-[#EA580C] font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 min-w-[140px] min-h-[38px] py-2.5 px-4 bg-white hover:bg-amber-50 text-[#EA580C] font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Wrench className="w-3.5 h-3.5" />
+              <Wrench className="w-3.5 h-3.5 shrink-0" />
               <span>Log Service Early</span>
             </button>
 
@@ -153,10 +153,10 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
                 type="button"
                 data-testid="approaching-enable-push-btn"
                 onClick={handleEnableNotifications}
-                className="py-2.5 px-3 bg-slate-900/70 hover:bg-slate-900/90 border border-amber-200/40 text-amber-200 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="min-h-[38px] py-2.5 px-3 bg-slate-900/70 hover:bg-slate-900/90 border border-amber-200/40 text-amber-200 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
                 title="Allow browser push notifications for approaching maintenance"
               >
-                <Bell className="w-3.5 h-3.5" />
+                <Bell className="w-3.5 h-3.5 shrink-0" />
                 <span>Allow OS Push</span>
               </button>
             )}
@@ -186,15 +186,15 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
 
       <div className="relative z-10 space-y-3">
         {/* Top Header */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-3.5 w-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <span className="relative flex h-3.5 w-3.5 shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
               <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-amber-300" />
             </span>
-            <div className="flex items-center gap-1.5 font-extrabold text-xs uppercase tracking-wider text-amber-200">
-              <AlertTriangle className="w-4 h-4 fill-amber-300 text-red-700" />
-              <span>
+            <div className="flex items-center gap-1.5 font-extrabold text-[11px] sm:text-xs uppercase tracking-wider text-amber-200 min-w-0">
+              <AlertTriangle className="w-4 h-4 fill-amber-300 text-red-700 shrink-0" />
+              <span className="truncate">
                 {overdueReminders.length > 1
                   ? `${overdueReminders.length} Tasks Overdue!`
                   : 'Maintenance Overdue!'}
@@ -202,17 +202,17 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
             {/* Re-trigger vibration */}
             <button
               type="button"
               onClick={handleReVibrate}
-              className={`p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1 transition-all ${
+              className={`min-h-[34px] px-2 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 vibrating ? 'animate-bounce text-amber-300' : ''
               }`}
               title="Vibrate Phone Alert"
             >
-              <Vibrate className="w-3.5 h-3.5" />
+              <Vibrate className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden xs:inline">Vibrate</span>
             </button>
 
@@ -220,7 +220,7 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
             <button
               type="button"
               onClick={onDismiss}
-              className="p-1.5 rounded-xl text-white/70 hover:text-white hover:bg-white/15 transition-colors"
+              className="min-h-[34px] min-w-[34px] p-1.5 rounded-xl text-white/70 hover:text-white hover:bg-white/15 transition-colors cursor-pointer flex items-center justify-center shrink-0"
               title="Dismiss Alert"
             >
               <X className="w-4 h-4" />

@@ -242,7 +242,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto animate-fade-in">
       {toastNotification && (
         <div
           role="status"
@@ -269,16 +269,17 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
         </div>
       )}
 
-      <div className="w-full max-w-lg rounded-3xl overflow-hidden border border-slate-200 shadow-2xl bg-white relative max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-lg my-auto rounded-3xl overflow-hidden border border-slate-200 shadow-2xl bg-white relative max-h-[92vh] flex flex-col">
         {/* Top Banner */}
-        <div className="relative p-5 sm:p-6 bg-gradient-to-br from-[#FF6B00]/10 via-amber-50/70 to-white border-b border-slate-100 shrink-0">
+        <div className="relative p-4 sm:p-6 pr-12 sm:pr-14 bg-gradient-to-br from-[#FF6B00]/10 via-amber-50/70 to-white border-b border-slate-100 shrink-0">
           <button
             type="button"
             onClick={() => {
               setShowQRView(false);
               onClose();
             }}
-            className="absolute top-4 right-4 p-2 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition-colors"
+            aria-label="Close upgrade modal"
+            className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 min-h-[36px] min-w-[36px] p-2 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition-colors flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -288,7 +289,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
             <span>MotoCare Pro</span>
           </div>
 
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+          <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight break-words">
             {isPro
               ? 'Your MotoCare Pro Membership'
               : isPendingVerification
@@ -371,7 +372,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               {!isPro && !isPendingVerification ? (
                 <>
                   {/* Pricing Card */}
-                  <div className="p-4 rounded-2xl border-2 border-[#FF6B00] bg-orange-50/70 flex items-center justify-between relative">
+                  <div className="p-4 rounded-2xl border-2 border-[#FF6B00] bg-orange-50/70 flex flex-wrap items-center justify-between gap-2 relative">
                     <div>
                       <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FF6B00] text-white mb-1">
                         Monthly Pro Pass
@@ -399,19 +400,19 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                     }}
                     className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#0057E7] to-[#0041B3] hover:from-[#0047C2] hover:to-[#003594] disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-lg shadow-blue-600/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <QrCode className="w-4 h-4" />
+                    <QrCode className="w-4 h-4 shrink-0" />
                     <span>Pay with GCash (₱49/month)</span>
                   </button>
                 </>
               ) : isPendingVerification ? (
                 /* Pending Admin Approval State */
                 <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-700 shrink-0">
                         <Clock className="w-5 h-5 animate-pulse" />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-xs text-amber-800 font-extrabold uppercase tracking-wider">
                           Pending Admin Verification
                         </div>
@@ -420,15 +421,15 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                         </div>
                       </div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-200/80 text-amber-900">
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-200/80 text-amber-900 shrink-0">
                       Awaiting Review
                     </span>
                   </div>
 
                   {subscription.referenceNumber && (
-                    <div className="p-2.5 rounded-xl bg-white border border-amber-200/80 flex items-center justify-between text-xs">
+                    <div className="p-2.5 rounded-xl bg-white border border-amber-200/80 flex flex-wrap items-center justify-between gap-1.5 text-xs">
                       <span className="text-slate-500 font-medium">Submitted Ref No:</span>
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="font-mono font-bold text-slate-900 break-all">
                         {subscription.referenceNumber}
                       </span>
                     </div>
@@ -458,12 +459,12 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               ) : (
                 /* Active Pro State */
                 <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-700 shrink-0">
                         <CheckCircle2 className="w-5 h-5" />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-xs text-emerald-700 font-bold uppercase tracking-wider">
                           Verified Active Plan
                         </div>
@@ -475,7 +476,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                     <button
                       type="button"
                       onClick={onCancelSubscription}
-                      className="text-xs text-red-600 hover:text-red-700 font-semibold underline cursor-pointer"
+                      className="text-xs text-red-600 hover:text-red-700 font-semibold underline cursor-pointer shrink-0"
                     >
                       Cancel Plan
                     </button>
@@ -515,30 +516,30 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
             /* QR Code & Reference Submission View (GCash Only) */
             <div className="space-y-4 animate-fade-in">
               {/* Official GCash Badge Header */}
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-[#0057E7]/10 border border-[#0057E7]/25">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-[#0057E7] text-white font-black text-sm flex items-center justify-center shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-[#0057E7]/10 border border-[#0057E7]/25">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-[#0057E7] text-white font-black text-sm flex items-center justify-center shadow-sm shrink-0">
                     G
                   </div>
-                  <div>
-                    <div className="text-xs font-extrabold text-[#0057E7] uppercase tracking-wider">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-[#0057E7] uppercase tracking-wider truncate">
                       Official GCash QR Ph
                     </div>
-                    <div className="text-[11px] text-slate-600 font-medium">
+                    <div className="text-[11px] text-slate-600 font-medium truncate">
                       Instant ₱49.00 Monthly Pro Pass
                     </div>
                   </div>
                 </div>
-                <span className="text-lg font-black text-slate-900 font-mono">₱49.00</span>
+                <span className="text-lg font-black text-slate-900 font-mono shrink-0">₱49.00</span>
               </div>
 
               {/* QR Display Card */}
-              <div className="p-4 rounded-3xl border-2 border-slate-200 bg-slate-50 flex flex-col items-center text-center">
-                <div className="flex items-center justify-between w-full mb-2 px-1">
+              <div className="p-3.5 sm:p-4 rounded-3xl border-2 border-slate-200 bg-slate-50 flex flex-col items-center text-center">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 w-full mb-2 px-1">
                   <span className="font-extrabold text-xs uppercase tracking-wider text-[#0057E7]">
                     GCash InstaPay QR Code
                   </span>
-                  <span className="text-xs font-black text-slate-900 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
+                  <span className="text-xs font-black text-slate-900 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shrink-0">
                     ₱49.00
                   </span>
                 </div>
@@ -556,15 +557,15 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                   <button
                     type="button"
                     onClick={handleDownloadQR}
-                    className="py-2 px-3 rounded-xl bg-[#0057E7] hover:bg-[#0047C2] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                    className="min-h-[38px] py-2 px-3 rounded-xl bg-[#0057E7] hover:bg-[#0047C2] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <Download className="w-3.5 h-3.5 shrink-0" />
                     <span>Download QR Code</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleToggleCameraScanner}
-                    className={`py-2 px-3 rounded-xl border font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    className={`min-h-[38px] py-2 px-3 rounded-xl border font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                       scannerOpen
                         ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
@@ -572,41 +573,41 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                   >
                     {scannerOpen ? (
                       <>
-                        <CameraOff className="w-3.5 h-3.5 text-amber-400" />
+                        <CameraOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                         <span>Close Scanner</span>
                       </>
                     ) : (
                       <>
-                        <Camera className="w-3.5 h-3.5 text-[#0057E7]" />
+                        <Camera className="w-3.5 h-3.5 text-[#0057E7] shrink-0" />
                         <span>Scan GCash QR</span>
                       </>
                     )}
                   </button>
                 </div>
 
-                <div className="mt-2 flex items-center gap-2 w-full">
+                <div className="mt-2 flex flex-wrap items-center gap-2 w-full">
                   <button
                     type="button"
                     onClick={handleDownloadQR}
-                    className="flex-1 py-2 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="flex-1 min-w-[120px] min-h-[38px] py-2 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#0057E7]" />
+                    <Download className="w-3.5 h-3.5 text-[#0057E7] shrink-0" />
                     <span>Save QR Image</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleCopyAmount}
                     aria-label="Copy to Clipboard"
-                    className="py-2 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    className="flex-1 xs:flex-initial min-h-[38px] py-2 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer"
                   >
                     {copiedAmount ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         <span className="text-emerald-700">Copied!</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="w-3.5 h-3.5 shrink-0" />
                         <span>Copy ₱49</span>
                       </>
                     )}

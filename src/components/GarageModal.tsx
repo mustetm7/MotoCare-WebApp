@@ -145,22 +145,22 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   // Free Tier Limit: Max 1 bike (applies equally to preset and custom registration)
   if (!isEditing && !isPro && existingCount >= 1) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-        <div className="w-full max-w-md bg-white rounded-3xl p-6 text-center space-y-4 shadow-2xl border border-slate-100">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
+        <div className="w-full max-w-md bg-white rounded-3xl p-5 sm:p-6 text-center space-y-4 shadow-2xl border border-slate-100">
           <div className="w-12 h-12 rounded-2xl bg-amber-50 text-[#FF6B00] flex items-center justify-center mx-auto">
             <Sparkles className="w-6 h-6" />
           </div>
-          <h3 className="text-xl font-extrabold text-slate-900">
+          <h3 className="text-lg sm:text-xl font-extrabold text-slate-900">
             Multi-Bike Garage is a Pro Feature
           </h3>
           <p className="text-xs text-slate-500 leading-relaxed">
             Free accounts include 1 motorcycle in your digital garage. Upgrade to MotoCare Pro for ₱49/mo to track unlimited scooters, underbones, and big bikes.
           </p>
-          <div className="flex gap-2 pt-2">
+          <div className="flex flex-col-reverse xs:flex-row gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-3 text-xs font-bold text-slate-600 bg-slate-100 rounded-2xl hover:bg-slate-200"
+              className="flex-1 min-h-[42px] py-3 text-xs font-bold text-slate-600 bg-slate-100 rounded-2xl hover:bg-slate-200 cursor-pointer"
             >
               Cancel
             </button>
@@ -170,7 +170,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                 onClose();
                 onOpenPaywall?.();
               }}
-              className="flex-1 py-3 text-xs font-bold text-white bg-[#FF6B00] hover:bg-[#EA580C] rounded-2xl shadow-md shadow-[#FF6B00]/25"
+              className="flex-1 min-h-[42px] py-3 text-xs font-bold text-white bg-[#FF6B00] hover:bg-[#EA580C] rounded-2xl shadow-md shadow-[#FF6B00]/25 cursor-pointer"
             >
               Upgrade to Pro (₱49/mo)
             </button>

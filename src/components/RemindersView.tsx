@@ -83,8 +83,8 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
           <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
             Motorcycle PMS Schedule & Reminders
           </h2>
@@ -94,21 +94,22 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
           <button
             onClick={handleReloadOem}
-            className="px-3 py-2 text-xs font-semibold text-neutral-300 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-lg transition-colors flex items-center gap-1.5"
+            className="min-h-[38px] px-3 py-2 text-xs font-semibold text-neutral-300 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
             title="Load Philippine Factory Manual Intervals"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#FF6B00]" />
+            <Sparkles className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
             <span className="hidden sm:inline">Load OEM Schedule</span>
+            <span className="sm:hidden">OEM Presets</span>
           </button>
 
           <button
             onClick={onOpenAddReminder}
-            className="px-4 py-2 text-xs font-bold text-neutral-950 bg-[#FF6B00] hover:bg-[#FF8533] rounded-lg transition-colors flex items-center gap-1.5 shadow-md shadow-[#FF6B00]/20"
+            className="min-h-[38px] px-4 py-2 text-xs font-bold text-neutral-950 bg-[#FF6B00] hover:bg-[#FF8533] rounded-lg transition-colors flex items-center gap-1.5 shadow-md shadow-[#FF6B00]/20 cursor-pointer"
           >
-            <Plus className="w-4 h-4 stroke-[3]" />
+            <Plus className="w-4 h-4 stroke-[3] shrink-0" />
             <span>New Task</span>
           </button>
         </div>
@@ -120,7 +121,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
           <button
             onClick={() => setStatusFilter('all')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors shrink-0 ${
               statusFilter === 'all'
                 ? 'bg-neutral-800 text-white'
                 : 'text-neutral-400 hover:text-neutral-200'
@@ -131,46 +132,46 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
 
           <button
             onClick={() => setStatusFilter('overdue')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors flex items-center gap-1.5 shrink-0 ${
               statusFilter === 'overdue'
                 ? 'bg-red-500/20 text-red-400 border border-red-500/40'
                 : 'text-neutral-400 hover:text-red-400'
             }`}
           >
-            <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
+            <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
             Overdue
             <span className="font-mono text-[11px] text-red-400 font-bold">({overdueCount})</span>
           </button>
 
           <button
             onClick={() => setStatusFilter('due-soon')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors flex items-center gap-1.5 shrink-0 ${
               statusFilter === 'due-soon'
                 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                 : 'text-neutral-400 hover:text-amber-400'
             }`}
           >
-            <Clock className="w-3.5 h-3.5 text-amber-400" />
+            <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             Due Soon
             <span className="font-mono text-[11px] text-amber-400 font-bold">({dueSoonCount})</span>
           </button>
 
           <button
             onClick={() => setStatusFilter('ok')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors flex items-center gap-1.5 shrink-0 ${
               statusFilter === 'ok'
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                 : 'text-neutral-400 hover:text-emerald-400'
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             Good
             <span className="font-mono text-[11px] text-neutral-500">({okCount})</span>
           </button>
         </div>
 
         {/* Search */}
-        <div className="relative min-w-[200px]">
+        <div className="relative w-full md:w-auto md:min-w-[200px]">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500 pointer-events-none" />
           <input
             type="text"

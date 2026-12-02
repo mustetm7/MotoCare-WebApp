@@ -582,7 +582,7 @@ export const FuelAndExpensesView: React.FC<FuelAndExpensesViewProps> = ({
                 sounds.playClick();
                 onOpenPaywall();
               }}
-              className="w-full sm:w-auto min-w-[200px] py-3.5 px-6 rounded-2xl bg-[#FF6B00] hover:bg-[#EA580C] text-white font-extrabold text-sm shadow-md shadow-[#FF6B00]/25 transition-all active:scale-95 cursor-pointer"
+              className="w-full sm:w-auto sm:min-w-[200px] py-3.5 px-6 rounded-2xl bg-[#FF6B00] hover:bg-[#EA580C] text-white font-extrabold text-sm shadow-md shadow-[#FF6B00]/25 transition-all active:scale-95 cursor-pointer"
             >
               Mag-Pro na
             </button>

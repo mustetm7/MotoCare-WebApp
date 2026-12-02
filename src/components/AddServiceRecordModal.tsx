@@ -352,15 +352,15 @@ export const AddServiceRecordModal: React.FC<AddServiceRecordModalProps> = ({
 
             <div className="space-y-1.5">
               {parts.map((part, idx) => (
-                <div key={idx} className="flex items-center gap-2">
+                <div key={idx} className="flex items-center gap-1.5 sm:gap-2">
                   <input
                     type="text"
                     placeholder="Part item description"
                     value={part.name}
                     onChange={(e) => handlePartChange(idx, 'name', e.target.value)}
-                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-[#FF6B00]"
+                    className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-[#FF6B00]"
                   />
-                  <div className="relative w-28 shrink-0">
+                  <div className="relative w-24 xs:w-28 shrink-0">
                     <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-mono">₱</span>
                     <input
                       type="number"
@@ -374,7 +374,8 @@ export const AddServiceRecordModal: React.FC<AddServiceRecordModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemovePart(idx)}
-                      className="p-1.5 text-slate-400 hover:text-red-500"
+                      className="p-1.5 text-slate-400 hover:text-red-500 shrink-0 cursor-pointer"
+                      aria-label="Remove part item"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -385,7 +386,7 @@ export const AddServiceRecordModal: React.FC<AddServiceRecordModalProps> = ({
           </div>
 
           {/* Labor & Total */}
-          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+          <div className="grid grid-cols-1 xs:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
             <div>
               <label className="block font-bold text-slate-700 mb-1">
                 Labor Fee (₱ PHP)
@@ -402,7 +403,7 @@ export const AddServiceRecordModal: React.FC<AddServiceRecordModalProps> = ({
               </div>
             </div>
 
-            <div className="text-right">
+            <div className="xs:text-right">
               <div className="text-xs text-slate-500 mb-1">Total Paid (PHP)</div>
               <div className="text-xl font-extrabold font-mono text-[#FF6B00] tabular-nums">
                 ₱{totalCostPhp.toLocaleString()}
