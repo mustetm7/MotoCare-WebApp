@@ -557,6 +557,57 @@ function normalizeCsvDateString(rawDate: string): string | null {
   return null;
 }
 
+function inferServiceCategoryFromText(rawCategory: string, rawDescription: string): ServiceRecord['category'] {
+  const combined = `${rawCategory} ${rawDescription}`.toLowerCase();
+  if (rawCategory) {
+    const exactCategories: ServiceRecord['category'][] = [
+      'Engine Oil',
+      'Gear Oil',
+      'CVT & Belt',
+      'Drive Chain',
+      'Chain & Sprockets',
+      'Brakes',
+      'Spark Plug',
+      'Coolant',
+      'Air Filter',
+      'Valve Clearance',
+      'Tires',
+      'Battery',
+      'LTO Registration',
+      'General Inspection',
+    ];
+    const matched = exactCategories.find((c) => c.toLowerCase() === rawCategory.toLowerCase().trim());
+    if (matched) return matched;
+  }
+  if (combined.includes('gear oil') || combined.includes('transmission oil')) return 'Gear Oil';
+  if (combined.includes('engine oil') || combined.includes('change oil') || combined.includes('oil change')) return 'Engine Oil';
+  if (combined.includes('cvt') || combined.includes('belt') || combined.includes('flyball') || combined.includes('pulley')) return 'CVT & Belt';
+  if (combined.includes('chain') || combined.includes('sprocket')) return 'Chain & Sprockets';
+  if (combined.includes('brake') || combined.includes('caliper') || combined.includes('pad') || combined.includes('shoe')) return 'Brakes';
+  if (combined.includes('tire') || combined.includes('tyre') || combined.includes('wheel') || combined.includes('vulcaniz')) return 'Tires';
+  if (combined.includes('air filter') || combined.includes('cleaner element')) return 'Air Filter';
+  if (combined.includes('spark plug') || combined.includes('iridium')) return 'Spark Plug';
+  if (combined.includes('coolant') || combined.includes('radiator')) return 'Coolant';
+  if (combined.includes('battery') || combined.includes('fuse') || combined.includes('bulb') || combined.includes('wiring')) return 'Battery';
+  if (combined.includes('valve') || combined.includes('tappet') || combined.includes('clearance')) return 'Valve Clearance';
+  if (combined.includes('lto') || combined.includes('registration')) return 'LTO Registration';
+  return 'General Inspection';
+}
+
+export function downloadSampleMaintenanceCsvTemplate(bike?: Motorcycle | null): string {
+  const baseOdo = Math.max(1500, bike?.odometer || 3000);
+  const sampleRows = [
+    'Date,Kilometer,Service Description,Category,Total Cost (PHP),Labor (PHP),Shop Name,Type,Oil Grade / Brand,Official Receipt #,Notes',
+    `2025-09-15,${Math.max(500, baseOdo - 1500)},Engine Oil & Gear Oil Change,Engine Oil,650,150,Yamaha 3S Shop,Casa / Official 3S,Yamalube 10W-40,OR-10482,Smooth engine response`,
+    `2025-11-02,${Math.max(1000, baseOdo - 500)},CVT Cleaning & Air Filter Replacement,CVT & Belt,850,350,MotoCare Garage,Independent Shop,N/A,OR-11209,Replaced air filter element`,
+  ];
+  const csvContent = sampleRows.join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const filename = `motocare-csv-import-template-${bike?.model ? bike.model.toLowerCase().replace(/\s+/g, '-') : 'garage'}.csv`;
+  triggerBrowserDownload(blob, filename);
+  return csvContent;
+}
+
 /**
  * Parses and validates a CSV string of maintenance history records.
  * Validates the presence of required columns:
@@ -574,6 +625,7 @@ export function parseAndValidateMaintenanceCsv(
   const validRecords: ServiceRecord[] = [];
 
   const rawLines = (csvText || '')
+    .replace(/^\uFEFF/, '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     .split('\n');
@@ -656,15 +708,20 @@ export function parseAndValidateMaintenanceCsv(
     };
   }
 
-  const categoryColIndex = normalizedHeaders.findIndex((h) => h === 'category');
+  const categoryColIndex = normalizedHeaders.findIndex((h) =>
+    ['category', 'service category', 'system'].includes(h)
+  );
   const shopColIndex = normalizedHeaders.findIndex((h) =>
-    ['shop', 'shop name', 'service center / shop', 'service center', 'workshop'].includes(h)
+    ['shop', 'shop name', 'service center / shop', 'service center', 'workshop', 'dealer'].includes(h)
   );
   const typeColIndex = normalizedHeaders.findIndex((h) =>
     ['type', 'service type'].includes(h)
   );
   const oilColIndex = normalizedHeaders.findIndex((h) =>
     ['oil', 'oil grade / brand', 'oil brand', 'oil grade'].includes(h)
+  );
+  const partsColIndex = normalizedHeaders.findIndex((h) =>
+    ['parts', 'parts invoiced (php)', 'parts cost', 'parts (php)', 'parts cost (php)'].includes(h)
   );
   const laborColIndex = normalizedHeaders.findIndex((h) =>
     ['labor', 'labor (php)', 'labor cost', 'labor cost (php)'].includes(h)
@@ -673,7 +730,7 @@ export function parseAndValidateMaintenanceCsv(
     ['total cost (php)', 'total cost', 'cost', 'cost (php)', 'amount', 'amount (php)', 'price'].includes(h)
   );
   const receiptColIndex = normalizedHeaders.findIndex((h) =>
-    ['official receipt #', 'receipt #', 'receipt', 'or #'].includes(h)
+    ['official receipt #', 'receipt #', 'receipt', 'or #', 'receipt number'].includes(h)
   );
   const casaColIndex = normalizedHeaders.findIndex((h) =>
     ['casa verified', 'casa'].includes(h)
@@ -723,15 +780,23 @@ export function parseAndValidateMaintenanceCsv(
       continue;
     }
 
-    const rawTotalCost = totalCostColIndex >= 0 ? (cols[totalCostColIndex] ?? '') : '';
-    const cleanedCost = rawTotalCost.replace(/[₱,php\s]/gi, '').trim();
-    const parsedTotalCost = cleanedCost ? Number(cleanedCost) : 0;
-    const totalCostPhp = Number.isFinite(parsedTotalCost) && parsedTotalCost >= 0 ? parsedTotalCost : 0;
+    const rawPartsCost = partsColIndex >= 0 ? (cols[partsColIndex] ?? '') : '';
+    const cleanedParts = rawPartsCost.replace(/[₱,php\s]/gi, '').trim();
+    const parsedPartsCost = cleanedParts ? Number(cleanedParts) : 0;
+    const partsCostPhp = Number.isFinite(parsedPartsCost) && parsedPartsCost >= 0 ? parsedPartsCost : 0;
 
     const rawLabor = laborColIndex >= 0 ? (cols[laborColIndex] ?? '') : '';
     const cleanedLabor = rawLabor.replace(/[₱,php\s]/gi, '').trim();
     const parsedLabor = cleanedLabor ? Number(cleanedLabor) : 0;
     const laborCostPhp = Number.isFinite(parsedLabor) && parsedLabor >= 0 ? parsedLabor : 0;
+
+    const rawTotalCost = totalCostColIndex >= 0 ? (cols[totalCostColIndex] ?? '') : '';
+    const cleanedCost = rawTotalCost.replace(/[₱,php\s]/gi, '').trim();
+    const parsedTotalCost = cleanedCost ? Number(cleanedCost) : NaN;
+    const totalCostPhp =
+      Number.isFinite(parsedTotalCost) && parsedTotalCost >= 0
+        ? parsedTotalCost
+        : partsCostPhp + laborCostPhp;
 
     const rawType = typeColIndex >= 0 ? (cols[typeColIndex] ?? '').trim() : '';
     const resolvedType: ServiceRecord['type'] =
@@ -768,7 +833,7 @@ export function parseAndValidateMaintenanceCsv(
         : 'Imported via CSV';
 
     const rawCategory = categoryColIndex >= 0 ? (cols[categoryColIndex] ?? '').trim() : '';
-    const resolvedCategory = (rawCategory || 'General Inspection') as ServiceRecord['category'];
+    const resolvedCategory = inferServiceCategoryFromText(rawCategory, rawDesc);
 
     const record: ServiceRecord = {
       id: `rec_csv_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
@@ -782,7 +847,10 @@ export function parseAndValidateMaintenanceCsv(
       type: resolvedType,
       shopName,
       ...(oilBrandGrade ? { oilBrandGrade } : {}),
-      parts: [],
+      parts:
+        partsCostPhp > 0
+          ? [{ name: `${rawDesc.slice(0, 60)} Parts`, costPhp: partsCostPhp }]
+          : [],
       laborCostPhp,
       totalCostPhp,
       notes,
@@ -2321,6 +2389,7 @@ export function purgeDeletedUserAccountLocalData(
       localStorage.removeItem(getOfflineMutationQueueKey(userId));
       localStorage.removeItem(getQuarantinedMutationQueueKey(userId));
       localStorage.removeItem(getCloudSyncLogKey(userId));
+      localStorage.removeItem(getCloudVersionRegistryKey(userId));
       localStorage.removeItem(`motocare_known_cloud_versions_v1_${userId}`);
     }
 
@@ -2330,7 +2399,10 @@ export function purgeDeletedUserAccountLocalData(
     localStorage.removeItem(STORAGE_KEYS.REMINDERS);
     localStorage.removeItem(STORAGE_KEYS.SERVICE_RECORDS);
     localStorage.removeItem(STORAGE_KEYS.ACTIVE_BIKE_ID);
+    localStorage.removeItem(STORAGE_KEYS.PRE_RIDE);
     localStorage.removeItem(STORAGE_KEYS.SUBSCRIPTION);
+    localStorage.removeItem(STORAGE_KEYS.CUSTOM_PRESETS);
+    localStorage.removeItem('motocare_app_notifications_v4');
     localStorage.removeItem('motocare_motorcycles_v4');
     localStorage.removeItem('motocare_reminders_v4');
     localStorage.removeItem('motocare_records_v4');
@@ -2364,6 +2436,65 @@ export function purgeDeletedUserAccountLocalData(
   }
 }
 
+/**
+ * Cleans up sensitive local browser storage upon normal user Sign-Out:
+ * - Always removes admin payment caches (`motocare_app_admin_users_v5`), notification history
+ *   (`motocare_app_notifications_v4`), pre-ride checklist state (`motocare_app_preride_v4`),
+ *   and active unscoped workspace keys.
+ * - Removes eligible UID-scoped read-through caches (`motocare_cache_${uid}_*`) and pre-migration
+ *   backups ONLY when there are no pending or quarantined offline mutations for that domain/user.
+ * - NEVER deletes pending offline mutation queues (`motocare_offline_queue_v1_${uid}`) or
+ *   quarantined mutation queues (`motocare_quarantined_queue_v1_${uid}`).
+ */
+export function cleanupLocalDataOnSignOut(userId?: string | null): void {
+  try {
+    // 1. Always clear sensitive admin caches, notifications, pre-ride state, and unscoped session data
+    localStorage.removeItem(STORAGE_KEYS.USER_ACCOUNTS);
+    localStorage.removeItem('motocare_app_notifications_v4');
+    localStorage.removeItem(STORAGE_KEYS.PRE_RIDE);
+    localStorage.removeItem(STORAGE_KEYS.SUBSCRIPTION);
+    localStorage.removeItem(STORAGE_KEYS.MOTORCYCLES);
+    localStorage.removeItem(STORAGE_KEYS.REMINDERS);
+    localStorage.removeItem(STORAGE_KEYS.SERVICE_RECORDS);
+    localStorage.removeItem(STORAGE_KEYS.ACTIVE_BIKE_ID);
 
+    // 2. For the signing-out UID, preserve unsynced offline/quarantined queues and only remove eligible caches
+    const trimmedUid = (userId || '').trim();
+    if (trimmedUid) {
+      const pendingOfflineQueue = getOfflineMutationQueue(trimmedUid);
+      const quarantinedQueue = getQuarantinedMutationQueue(trimmedUid);
 
+      const hasPendingBikes =
+        pendingOfflineQueue.some((m) => m.entity === 'motorcycle') ||
+        quarantinedQueue.some((m) => m.entity === 'motorcycle');
+      const hasPendingReminders =
+        pendingOfflineQueue.some((m) => m.entity === 'reminder') ||
+        quarantinedQueue.some((m) => m.entity === 'reminder');
+      const hasPendingRecords =
+        pendingOfflineQueue.some((m) => m.entity === 'serviceRecord') ||
+        quarantinedQueue.some((m) => m.entity === 'serviceRecord');
+      const hasAnyUnsyncedWork =
+        pendingOfflineQueue.length > 0 || quarantinedQueue.length > 0;
+
+      if (!hasPendingBikes) {
+        localStorage.removeItem(getUserScopedKey(trimmedUid, 'motorcycles'));
+        localStorage.removeItem(getUserScopedKey(trimmedUid, 'active_bike_id'));
+      }
+      if (!hasPendingReminders) {
+        localStorage.removeItem(getUserScopedKey(trimmedUid, 'reminders'));
+      }
+      if (!hasPendingRecords) {
+        localStorage.removeItem(getUserScopedKey(trimmedUid, 'records'));
+      }
+      if (!hasAnyUnsyncedWork) {
+        localStorage.removeItem(getCloudSyncLogKey(trimmedUid));
+        localStorage.removeItem(getPreMigrationBackupKey(trimmedUid));
+      }
+    }
+  } catch (err) {
+    console.error('Failed to clean up local data on sign-out', err);
+  }
+}
+
+export const clearActiveWorkspaceLocalData = cleanupLocalDataOnSignOut;
 

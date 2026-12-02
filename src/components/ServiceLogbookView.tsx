@@ -4,6 +4,7 @@ import {
   exportCasaServiceCsv,
   generatePrintableMaintenancePdfReport,
   parseAndValidateMaintenanceCsv,
+  downloadSampleMaintenanceCsvTemplate,
   MaintenanceCsvImportValidationResult,
 } from '../utils/storage';
 import {
@@ -130,11 +131,16 @@ export const ServiceLogbookView: React.FC<ServiceLogbookViewProps> = ({
 
   const handleLoadSampleCsv = () => {
     const sample = [
-      'Date,Kilometer,Service Description,Total Cost (PHP),Shop Name,Notes',
-      `2025-09-15,${Math.max(1000, (bike?.odometer || 3000) - 1500)},Engine Oil & Gear Oil Change,650,Yamaha 3S Shop,Yamalube Blue Core`,
-      `2025-11-02,${Math.max(2000, (bike?.odometer || 3000) - 500)},CVT Cleaning & Air Filter Check,450,MotoCare Garage,Smooth acceleration`,
+      'Date,Kilometer,Service Description,Category,Total Cost (PHP),Shop Name,Notes',
+      `2025-09-15,${Math.max(1000, (bike?.odometer || 3000) - 1500)},Engine Oil & Gear Oil Change,Engine Oil,650,Yamaha 3S Shop,Yamalube Blue Core`,
+      `2025-11-02,${Math.max(2000, (bike?.odometer || 3000) - 500)},CVT Cleaning & Air Filter Check,CVT & Belt,450,MotoCare Garage,Smooth acceleration`,
     ].join('\n');
     handleValidateCsvText(sample);
+  };
+
+  const handleDownloadTemplateCsv = () => {
+    sounds.playClick();
+    downloadSampleMaintenanceCsvTemplate(bike);
   };
 
   const handleConfirmCsvImport = async () => {
@@ -307,6 +313,15 @@ export const ServiceLogbookView: React.FC<ServiceLogbookViewProps> = ({
             >
               Load Sample Template
             </button>
+            <button
+              type="button"
+              data-testid="csv-download-template-btn"
+              onClick={handleDownloadTemplateCsv}
+              className="px-2.5 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-[11px] font-bold text-[#FF6B00] border border-orange-200/70 transition-colors flex items-center gap-1 cursor-pointer"
+            >
+              <Download className="w-3 h-3" />
+              <span>Download CSV Template</span>
+            </button>
           </div>
 
           <textarea
@@ -381,7 +396,8 @@ export const ServiceLogbookView: React.FC<ServiceLogbookViewProps> = ({
                       >
                         <span className="truncate">
                           {rec.date} • {rec.odometer.toLocaleString()} km •{' '}
-                          <strong className="font-sans text-slate-800">{rec.title}</strong>
+                          <strong className="font-sans text-slate-800">{rec.title}</strong>{' '}
+                          <span className="text-[10px] font-sans text-slate-400">({rec.category})</span>
                         </span>
                         <span className="text-slate-900 font-bold shrink-0 ml-2">
                           ₱{rec.totalCostPhp.toLocaleString()}
@@ -532,16 +548,36 @@ export const ServiceLogbookView: React.FC<ServiceLogbookViewProps> = ({
           ))}
         </div>
       ) : (
-        <div className="p-8 text-center bg-white border border-slate-100 rounded-3xl space-y-2 shadow-sm">
+        <div className="p-8 text-center bg-white border border-slate-100 rounded-3xl space-y-2.5 shadow-sm">
           <Wrench className="w-8 h-8 mx-auto text-slate-300" />
           <h4 className="text-sm font-bold text-slate-800">No Service Records</h4>
-          <p className="text-xs text-slate-500">Log your maintenance visits to track costs and service history.</p>
-          <button
-            onClick={onOpenAddService}
-            className="px-4 py-2 text-xs font-bold text-white bg-[#FF6B00] hover:bg-[#EA580C] rounded-xl shadow-sm"
-          >
-            Log Service
-          </button>
+          <p className="text-xs text-slate-500">
+            Log your maintenance visits or upload a CSV file to bulk-populate your service history.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onOpenAddService}
+              className="px-4 py-2 text-xs font-bold text-white bg-[#FF6B00] hover:bg-[#EA580C] rounded-xl shadow-sm cursor-pointer"
+            >
+              Log Service
+            </button>
+            {bike?.id && onImportRecords && (
+              <button
+                type="button"
+                data-testid="empty-state-import-csv-btn"
+                onClick={() => {
+                  sounds.playClick();
+                  setIsCsvImportOpen(true);
+                  setCsvImportSuccessCount(null);
+                }}
+                className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-[#FF6B00] bg-slate-50 hover:bg-orange-50 border border-slate-200 hover:border-[#FF6B00] rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#FF6B00]" />
+                <span>Import CSV</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

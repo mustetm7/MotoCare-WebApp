@@ -443,12 +443,110 @@ function evalAllowCreatePaymentSubmission(
 function evalAllowDeletePaymentSubmission(
   auth: MockAuth | null,
   resourceData: Record<string, any>,
+  adminsDb: Set<string>,
+  paymentRefsAfterDb: Map<string, MockDoc> = new Map()
+): boolean {
+  const isOwnerPendingDelete =
+    evalIsOwner(auth, resourceData.userId) &&
+    resourceData.status === 'pending_approval' &&
+    (!('referenceHash' in resourceData) ||
+      typeof resourceData.referenceHash !== 'string' ||
+      resourceData.referenceHash.length === 0 ||
+      !paymentRefsAfterDb.has(resourceData.referenceHash));
+  return isOwnerPendingDelete || evalIsAdmin(auth, adminsDb);
+}
+
+function evalAllowDeletePaymentReference(
+  auth: MockAuth | null,
+  refHash: string,
+  resourceData: Record<string, any>,
+  paymentSubmissionsBeforeDb: Map<string, MockDoc>,
+  paymentSubmissionsAfterDb: Map<string, MockDoc>,
+  adminsDb: Set<string>
+): boolean {
+  if (evalIsAdmin(auth, adminsDb)) return true;
+  if (!evalIsSignedIn(auth)) return false;
+  if (resourceData.status !== 'reserved') return false;
+  if (typeof resourceData.submissionId !== 'string' || resourceData.submissionId.length === 0) {
+    return false;
+  }
+  const subBefore = paymentSubmissionsBeforeDb.get(resourceData.submissionId);
+  if (!subBefore) return false;
+  if (subBefore.data.userId !== auth!.uid) return false;
+  if (subBefore.data.status !== 'pending_approval') return false;
+  if (subBefore.data.referenceHash !== refHash) return false;
+  if (paymentSubmissionsAfterDb.has(resourceData.submissionId)) return false;
+  return true;
+}
+
+const ALLOWED_FEEDBACK_KEYS = new Set([
+  'id',
+  'userId',
+  'userEmail',
+  'type',
+  'message',
+  'createdAt',
+]);
+
+function evalAllowCreateFeedback(
+  auth: MockAuth | null,
+  feedbackId: string,
+  incomingData: Record<string, any>
+): boolean {
+  if (!evalIsSignedIn(auth)) return false;
+  if (!hasOnlyKeys(incomingData, ALLOWED_FEEDBACK_KEYS)) return false;
+  const required = ['id', 'userId', 'type', 'message', 'createdAt'];
+  if (!required.every((k) => k in incomingData)) return false;
+  if (
+    typeof incomingData.id !== 'string' ||
+    incomingData.id !== feedbackId ||
+    feedbackId.length === 0 ||
+    feedbackId.length > 128
+  ) {
+    return false;
+  }
+  if (typeof incomingData.userId !== 'string' || incomingData.userId !== auth!.uid) {
+    return false;
+  }
+  if (
+    'userEmail' in incomingData &&
+    (typeof incomingData.userEmail !== 'string' || incomingData.userEmail.length > 200)
+  ) {
+    return false;
+  }
+  if (incomingData.type !== 'feature' && incomingData.type !== 'bug') {
+    return false;
+  }
+  if (
+    typeof incomingData.message !== 'string' ||
+    incomingData.message.length === 0 ||
+    incomingData.message.length > 500
+  ) {
+    return false;
+  }
+  if (
+    typeof incomingData.createdAt !== 'string' ||
+    incomingData.createdAt.length === 0 ||
+    incomingData.createdAt.length > 64
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function evalAllowReadOrDeleteFeedback(
+  auth: MockAuth | null,
+  resourceData: Record<string, any>,
   adminsDb: Set<string>
 ): boolean {
   return (
-    (evalIsOwner(auth, resourceData.userId) && resourceData.status === 'pending_approval') ||
+    (evalIsSignedIn(auth) && resourceData.userId === auth!.uid) ||
     evalIsAdmin(auth, adminsDb)
   );
+}
+
+function evalAllowUpdateFeedback(): boolean {
+  return false;
 }
 
 // =============================================================================
@@ -1013,7 +1111,234 @@ const cvBikesDb = new Map([['bike-cv', { data: { id: 'bike-cv', userId: 'rider-c
   console.log('✓ SCENARIO 34 PASS: Admin can revoke Pro access on /users/{uid} while ordinary riders are denied.');
 }
 
+// ============================================================================
+// SCENARIO 35: /feedback/{feedbackId} enforces strict owner creation, schema
+// validation, owner/admin read & delete, and immutable update prohibition
+// ============================================================================
+{
+  const riderA: MockAuth = {
+    uid: 'rider-fb-a',
+    token: { email: 'fba@example.com', email_verified: true },
+  };
+  const riderB: MockAuth = {
+    uid: 'rider-fb-b',
+    token: { email: 'fbb@example.com', email_verified: true },
+  };
+  const ownerAdmin: MockAuth = {
+    uid: 'owner_admin',
+    token: { email: 'mustetm7@gmail.com', email_verified: true },
+  };
+
+  const validFb = {
+    id: 'fb_2026_1',
+    userId: 'rider-fb-a',
+    userEmail: 'fba@example.com',
+    type: 'feature',
+    message: 'Add dark mode support for printable service booklet.',
+    createdAt: '2026-11-18T12:00:00.000Z',
+  };
+
+  assert(
+    evalAllowCreateFeedback(riderA, 'fb_2026_1', validFb),
+    'Owner was blocked from creating valid feedback'
+  );
+  assert(
+    !evalAllowCreateFeedback(null, 'fb_2026_1', validFb),
+    'Unauthenticated user was allowed to create feedback'
+  );
+  assert(
+    !evalAllowCreateFeedback(riderB, 'fb_2026_1', validFb),
+    'Rider B was allowed to create feedback under Rider A UID'
+  );
+  assert(
+    !evalAllowCreateFeedback(riderA, 'fb_2026_1', { ...validFb, type: 'invalid_type' }),
+    'Invalid feedback type was permitted'
+  );
+  assert(
+    !evalAllowCreateFeedback(riderA, 'fb_2026_1', { ...validFb, message: 'x'.repeat(501) }),
+    'Feedback message exceeding 500 characters was permitted'
+  );
+  assert(
+    !evalAllowCreateFeedback(riderA, 'fb_2026_1', { ...validFb, extraField: true }),
+    'Unknown field on feedback document was permitted'
+  );
+  assert(
+    evalAllowReadOrDeleteFeedback(riderA, validFb, adminsDb),
+    'Owner was blocked from reading/deleting own feedback'
+  );
+  assert(
+    evalAllowReadOrDeleteFeedback(ownerAdmin, validFb, adminsDb),
+    'Admin was blocked from reading/deleting feedback'
+  );
+  assert(
+    !evalAllowReadOrDeleteFeedback(riderB, validFb, adminsDb),
+    'Rider B was allowed to read/delete Rider A feedback'
+  );
+  assert(
+    !evalAllowUpdateFeedback(),
+    'Feedback update was improperly permitted'
+  );
+  console.log('✓ SCENARIO 35 PASS: /feedback/{feedbackId} enforces owner scoping, field validation, admin access, and immutability.');
+}
+
+// ============================================================================
+// SCENARIO 36: Owner can atomically delete a pending payment submission AND its
+// reserved /paymentReferences/{refHash} lock during account deletion
+// ============================================================================
+{
+  const riderPending: MockAuth = {
+    uid: 'rider-pending-del',
+    token: { email: 'pending@example.com', email_verified: true },
+  };
+  const subDoc: MockDoc = {
+    data: {
+      id: 'sub_pending_1',
+      userId: 'rider-pending-del',
+      status: 'pending_approval',
+      referenceHash: 'hash_pending_1',
+    },
+  };
+  const refDoc: MockDoc = {
+    data: {
+      id: 'hash_pending_1',
+      status: 'reserved',
+      submissionId: 'sub_pending_1',
+    },
+  };
+
+  const subsBefore = new Map([['sub_pending_1', subDoc]]);
+  const subsAfterDeleted = new Map<string, MockDoc>();
+  const refsAfterDeleted = new Map<string, MockDoc>();
+
+  const subDeleteAllowed = evalAllowDeletePaymentSubmission(
+    riderPending,
+    subDoc.data,
+    adminsDb,
+    refsAfterDeleted
+  );
+  const refDeleteAllowed = evalAllowDeletePaymentReference(
+    riderPending,
+    'hash_pending_1',
+    refDoc.data,
+    subsBefore,
+    subsAfterDeleted,
+    adminsDb
+  );
+
+  assert(
+    subDeleteAllowed && refDeleteAllowed,
+    'Owner was blocked from atomically deleting pending submission and reserved reference hash'
+  );
+  console.log('✓ SCENARIO 36 PASS: Owner can atomically delete pending payment submission and reserved /paymentReferences/{refHash}.');
+}
+
+// ============================================================================
+// SCENARIO 37: Standard users CANNOT delete approved or rejected
+// /paymentReferences/{refHash}, references belonging to other users, or
+// orphaned references when the linked submission is not deleted atomically
+// ============================================================================
+{
+  const riderOwner: MockAuth = {
+    uid: 'rider-owner-1',
+    token: { email: 'owner1@example.com', email_verified: true },
+  };
+  const riderAttacker: MockAuth = {
+    uid: 'rider-attacker-2',
+    token: { email: 'attacker2@example.com', email_verified: true },
+  };
+
+  const pendingSubDoc: MockDoc = {
+    data: {
+      id: 'sub_owner_1',
+      userId: 'rider-owner-1',
+      status: 'pending_approval',
+      referenceHash: 'hash_owner_1',
+    },
+  };
+  const approvedSubDoc: MockDoc = {
+    data: {
+      id: 'sub_owner_approved',
+      userId: 'rider-owner-1',
+      status: 'active_pro',
+      referenceHash: 'hash_owner_approved',
+    },
+  };
+  const rejectedSubDoc: MockDoc = {
+    data: {
+      id: 'sub_owner_rejected',
+      userId: 'rider-owner-1',
+      status: 'rejected',
+      referenceHash: 'hash_owner_rejected',
+    },
+  };
+
+  const subsBefore = new Map([
+    ['sub_owner_1', pendingSubDoc],
+    ['sub_owner_approved', approvedSubDoc],
+    ['sub_owner_rejected', rejectedSubDoc],
+  ]);
+  const subsAfterEmpty = new Map<string, MockDoc>();
+
+  // 1. Cross-user attempt to delete another user's reserved reference -> DENY
+  const crossUserDelete = evalAllowDeletePaymentReference(
+    riderAttacker,
+    'hash_owner_1',
+    { id: 'hash_owner_1', status: 'reserved', submissionId: 'sub_owner_1' },
+    subsBefore,
+    subsAfterEmpty,
+    adminsDb
+  );
+  assert(!crossUserDelete, 'Attacker deleted another rider payment reference');
+
+  // 2. Owner attempt to delete an APPROVED payment reference -> DENY
+  const approvedDelete = evalAllowDeletePaymentReference(
+    riderOwner,
+    'hash_owner_approved',
+    { id: 'hash_owner_approved', status: 'approved', submissionId: 'sub_owner_approved' },
+    subsBefore,
+    subsAfterEmpty,
+    adminsDb
+  );
+  assert(!approvedDelete, 'Owner was permitted to delete an approved payment reference');
+
+  // 3. Owner attempt to delete a REJECTED payment reference -> DENY
+  const rejectedDelete = evalAllowDeletePaymentReference(
+    riderOwner,
+    'hash_owner_rejected',
+    { id: 'hash_owner_rejected', status: 'rejected', submissionId: 'sub_owner_rejected' },
+    subsBefore,
+    subsAfterEmpty,
+    adminsDb
+  );
+  assert(!rejectedDelete, 'Owner was permitted to delete a rejected payment reference');
+
+  // 4. Owner attempt to delete reserved reference WITHOUT deleting the pending submission -> DENY
+  const nonAtomicRefDelete = evalAllowDeletePaymentReference(
+    riderOwner,
+    'hash_owner_1',
+    { id: 'hash_owner_1', status: 'reserved', submissionId: 'sub_owner_1' },
+    subsBefore,
+    subsBefore,
+    adminsDb
+  );
+  assert(!nonAtomicRefDelete, 'Owner deleted reserved reference without deleting pending submission');
+
+  // 5. Owner attempt to delete pending submission WITHOUT deleting its reserved reference -> DENY
+  const refsStillPresent = new Map([
+    ['hash_owner_1', { data: { id: 'hash_owner_1', status: 'reserved', submissionId: 'sub_owner_1' } }],
+  ]);
+  const nonAtomicSubDelete = evalAllowDeletePaymentSubmission(
+    riderOwner,
+    pendingSubDoc.data,
+    adminsDb,
+    refsStillPresent
+  );
+  assert(!nonAtomicSubDelete, 'Owner deleted pending submission while leaving reference hash orphaned');
+
+  console.log('✓ SCENARIO 37 PASS: Approved/rejected references, cross-user references, and non-atomic deletions are strictly blocked.');
+}
+
 console.log('\n========================================================================');
-console.log(' ALL 34 TARGETED VERIFICATION SCENARIOS PASSED WITH ZERO ERRORS');
+console.log(' ALL 37 TARGETED VERIFICATION SCENARIOS PASSED WITH ZERO ERRORS');
 console.log('========================================================================');
 process.exit(0);

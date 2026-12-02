@@ -22,6 +22,7 @@ import {
 } from '../utils/firestoreService';
 import { UserSubscription, PaymentProvider, PaymentSubmissionRecord } from '../types';
 import { INITIAL_SUBSCRIPTION } from '../data/initialData';
+import { cleanupLocalDataOnSignOut } from '../utils/storage';
 
 export { OWNER_ADMIN_EMAIL, permanentAccountDelete, permanentlyDeleteUserAccount };
 
@@ -240,7 +241,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleSignOut = async () => {
+    const signingOutUid = user?.uid || auth.currentUser?.uid || null;
     await logOut();
+    cleanupLocalDataOnSignOut(signingOutUid);
     setUser(null);
     setUserProfile(null);
     setLatestSubmission(null);

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { sounds } from '../utils/audio';
+import { PrivacyPolicyContent } from './PrivacyPolicyContent';
 
 export const REMEMBERED_EMAIL_STORAGE_KEY = 'motocare_remembered_email';
 
@@ -651,14 +652,7 @@ export const AccountRegistrationScreen: React.FC<AccountRegistrationScreenProps>
                   </p>
                 </>
               ) : (
-                <>
-                  <p>
-                    <strong>MotoCare PH</strong> scopes your motorcycle profiles, maintenance reminders, and service records strictly to your authenticated account UID.
-                  </p>
-                  <p>
-                    Your email address and profile name are used solely for account authentication, cloud synchronization across your devices, and verifying Pro subscription references. We never sell or share your personal data with third-party advertisers.
-                  </p>
-                </>
+                <PrivacyPolicyContent />
               )}
             </div>
 

@@ -1,12 +1,16 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   Motorcycle,
   MaintenanceReminder,
   ServiceRecord,
+  ExpenseEntry,
 } from '../types';
 import {
+  STORAGE_KEYS,
   loadMotorcycles,
   loadReminders,
   loadServiceRecords,
@@ -17,12 +21,21 @@ import {
   loadUserScopedServiceRecords,
   saveUserScopedServiceRecords,
   inspectLegacyDataDryRun,
+  cleanupLocalDataOnSignOut,
+  enqueueOfflineMutation,
+  getOfflineMutationQueue,
+  getOfflineMutationQueueKey,
+  getQuarantinedMutationQueueKey,
+  getUserScopedKey,
+  getPreMigrationBackupKey,
 } from '../utils/storage';
 import {
   syncUserProfile,
   saveMotorcycleToFirestore,
   saveReminderToFirestore,
   saveServiceRecordToFirestore,
+  saveExpenseEntryToFirestore,
+  submitQuickFeedbackToFirestore,
   permanentlyDeleteUserAccount,
   fetchUserMotorcyclesOnce,
   fetchUserRemindersOnce,
@@ -134,6 +147,8 @@ const inMemoryFirestore: Record<string, Map<string, Record<string, any>>> = {
   motorcycles: new Map(),
   reminders: new Map(),
   serviceRecords: new Map(),
+  expenses: new Map(),
+  feedback: new Map(),
   paymentSubmissions: new Map(),
   paymentReferences: new Map(),
 };
@@ -341,7 +356,10 @@ describe('MotoCare Account Deletion & Same-Email Re-Registration Lifecycle Suite
     inMemoryFirestore.motorcycles.clear();
     inMemoryFirestore.reminders.clear();
     inMemoryFirestore.serviceRecords.clear();
+    inMemoryFirestore.expenses.clear();
+    inMemoryFirestore.feedback.clear();
     inMemoryFirestore.paymentSubmissions.clear();
+    inMemoryFirestore.paymentReferences.clear();
     uidCounter = 1000;
     userDocDeletedWhenBikeCountWasZero = false;
   });
@@ -889,5 +907,424 @@ describe('MotoCare Account Deletion & Same-Email Re-Registration Lifecycle Suite
     expect(inMemoryFirestore.paymentSubmissions.get(pendingSubId)?.status).toBe('rejected');
     expect(inMemoryFirestore.users.get(uid1)?.pendingSubmissionId).toBeNull();
     expect(inMemoryFirestore.users.get(uid1)?.subscriptionTier).toBe('free');
+  });
+
+  it('Deletes /expenses, /feedback, and pending /paymentReferences reservations upon account deletion while preserving other users records and approved/rejected anti-fraud reference locks', async () => {
+    const targetUser = await signUpWithEmail('delete.full@motocare.ph', 'Pass1234!', 'Full Erasure Rider');
+    const otherUser = await signUpWithEmail('other.keep@motocare.ph', 'Pass5678!', 'Other Rider');
+    expect(targetUser).not.toBeNull();
+    expect(otherUser).not.toBeNull();
+
+    const targetUid = targetUser!.uid;
+    const otherUid = otherUser!.uid;
+
+    (auth as any).currentUser = targetUser;
+    await syncUserProfile(targetUser!);
+
+    (auth as any).currentUser = otherUser;
+    await syncUserProfile(otherUser!);
+
+    // 1. Seed /expenses for targetUser (2 records) and otherUser (1 record)
+    const exp1: ExpenseEntry = {
+      id: 'exp-del-1',
+      userId: targetUid,
+      bikeId: 'bike-exp-1',
+      type: 'Gas',
+      date: '2026-11-10',
+      monthKey: '2026-11',
+      amountPhp: 350,
+      liters: 5.5,
+      odometerKm: 4200,
+      isFullTank: true,
+      note: 'Shell V-Power',
+      createdAt: '2026-11-10T08:00:00.000Z',
+      updatedAt: '2026-11-10T08:00:00.000Z',
+    };
+    const exp2: ExpenseEntry = {
+      id: 'exp-del-2',
+      userId: targetUid,
+      bikeId: 'bike-exp-1',
+      type: 'Maintenance',
+      date: '2026-11-12',
+      monthKey: '2026-11',
+      amountPhp: 600,
+      note: 'CVT cleaning',
+      createdAt: '2026-11-12T08:00:00.000Z',
+      updatedAt: '2026-11-12T08:00:00.000Z',
+    };
+    const expOther: ExpenseEntry = {
+      id: 'exp-other-1',
+      userId: otherUid,
+      bikeId: 'bike-other-1',
+      type: 'Parking-Toll',
+      date: '2026-11-12',
+      monthKey: '2026-11',
+      amountPhp: 50,
+      createdAt: '2026-11-12T09:00:00.000Z',
+      updatedAt: '2026-11-12T09:00:00.000Z',
+    };
+
+    await saveExpenseEntryToFirestore(exp1);
+    await saveExpenseEntryToFirestore(exp2);
+    await saveExpenseEntryToFirestore(expOther);
+
+    expect(inMemoryFirestore.expenses.has('exp-del-1')).toBe(true);
+    expect(inMemoryFirestore.expenses.has('exp-del-2')).toBe(true);
+    expect(inMemoryFirestore.expenses.has('exp-other-1')).toBe(true);
+
+    // 2. Seed /feedback for targetUser (2 items) and otherUser (1 item)
+    const fb1 = await submitQuickFeedbackToFirestore({
+      userId: targetUid,
+      userEmail: targetUser!.email,
+      type: 'feature',
+      message: 'Please add tire wear reminders.',
+    });
+    const fb2 = await submitQuickFeedbackToFirestore({
+      userId: targetUid,
+      userEmail: targetUser!.email,
+      type: 'bug',
+      message: 'CSV import button alignment on small screens.',
+    });
+    const fbOther = await submitQuickFeedbackToFirestore({
+      userId: otherUid,
+      userEmail: otherUser!.email,
+      type: 'feature',
+      message: 'Dark mode contrast looks great.',
+    });
+
+    expect(inMemoryFirestore.feedback.has(fb1.id)).toBe(true);
+    expect(inMemoryFirestore.feedback.has(fb2.id)).toBe(true);
+    expect(inMemoryFirestore.feedback.has(fbOther.id)).toBe(true);
+
+    // 3. Target user submits a payment reference that gets APPROVED, then later submits a NEW pending payment reference
+    (auth as any).currentUser = targetUser;
+    const approvedSubId = await submitPaymentReferenceToFirestore({
+      userId: targetUid,
+      userEmail: targetUser!.email || 'delete.full@motocare.ph',
+      userName: 'Full Erasure Rider',
+      bikeModel: 'Yamaha NMAX',
+      paymentMethod: 'gcash',
+      referenceNumber: 'APPROVEDREF1234',
+    });
+    await approveProAccessInFirestore(approvedSubId, targetUid, OWNER_ADMIN_EMAIL);
+    const approvedRefHash = inMemoryFirestore.paymentSubmissions.get(approvedSubId)?.referenceHash;
+    expect(inMemoryFirestore.paymentReferences.get(approvedRefHash)?.status).toBe('approved');
+
+    const pendingSubId = await submitPaymentReferenceToFirestore({
+      userId: targetUid,
+      userEmail: targetUser!.email || 'delete.full@motocare.ph',
+      userName: 'Full Erasure Rider',
+      bikeModel: 'Yamaha NMAX',
+      paymentMethod: 'gcash',
+      referenceNumber: 'PENDINGREF56789',
+    });
+    const pendingRefHash = inMemoryFirestore.paymentSubmissions.get(pendingSubId)?.referenceHash;
+    expect(inMemoryFirestore.paymentReferences.get(pendingRefHash)?.status).toBe('reserved');
+
+    // Other user also has a pending payment reference
+    (auth as any).currentUser = otherUser;
+    const otherPendingSubId = await submitPaymentReferenceToFirestore({
+      userId: otherUid,
+      userEmail: otherUser!.email || 'other.keep@motocare.ph',
+      userName: 'Other Rider',
+      bikeModel: 'Honda Click',
+      paymentMethod: 'gcash',
+      referenceNumber: 'OTHERPENDING999',
+    });
+    const otherPendingRefHash = inMemoryFirestore.paymentSubmissions.get(otherPendingSubId)?.referenceHash;
+
+    // 4. Target user permanently deletes their account
+    (auth as any).currentUser = targetUser;
+    const summary = await permanentlyDeleteUserAccount(targetUser!, 'Pass1234!');
+
+    expect(summary.deletedExpensesCount).toBe(2);
+    expect(summary.deletedFeedbackCount).toBe(2);
+    expect(summary.deletedPaymentSubmissionsCount).toBe(1);
+    expect(summary.deletedPaymentReferencesCount).toBe(1);
+
+    // Verify target user's /expenses and /feedback are deleted, while otherUser's remain intact
+    expect(inMemoryFirestore.expenses.has('exp-del-1')).toBe(false);
+    expect(inMemoryFirestore.expenses.has('exp-del-2')).toBe(false);
+    expect(inMemoryFirestore.expenses.has('exp-other-1')).toBe(true);
+
+    expect(inMemoryFirestore.feedback.has(fb1.id)).toBe(false);
+    expect(inMemoryFirestore.feedback.has(fb2.id)).toBe(false);
+    expect(inMemoryFirestore.feedback.has(fbOther.id)).toBe(true);
+
+    // Verify pending submission AND its reserved /paymentReferences/{pendingRefHash} are deleted
+    expect(inMemoryFirestore.paymentSubmissions.has(pendingSubId)).toBe(false);
+    expect(inMemoryFirestore.paymentReferences.has(pendingRefHash)).toBe(false);
+
+    // Verify approved payment submission and approved reference hash remain intact (anti-fraud retention)
+    expect(inMemoryFirestore.paymentSubmissions.has(approvedSubId)).toBe(true);
+    expect(inMemoryFirestore.paymentReferences.get(approvedRefHash)?.status).toBe('approved');
+
+    // Verify other user's pending reference reservation is untouched
+    expect(inMemoryFirestore.paymentSubmissions.has(otherPendingSubId)).toBe(true);
+    expect(inMemoryFirestore.paymentReferences.get(otherPendingRefHash)?.status).toBe('reserved');
+
+    // Verify re-registered user can now re-use the released 'PENDINGREF56789' reference number
+    const reRegUser = await signUpWithEmail('delete.full@motocare.ph', 'NewPass123!', 'Re-Registered Rider');
+    (auth as any).currentUser = reRegUser;
+    await syncUserProfile(reRegUser!);
+    const reusedSubId = await submitPaymentReferenceToFirestore({
+      userId: reRegUser!.uid,
+      userEmail: reRegUser!.email || 'delete.full@motocare.ph',
+      userName: 'Re-Registered Rider',
+      bikeModel: 'Yamaha NMAX',
+      paymentMethod: 'gcash',
+      referenceNumber: 'PENDINGREF56789',
+    });
+    expect(inMemoryFirestore.paymentSubmissions.get(reusedSubId)?.status).toBe('pending_approval');
+    expect(inMemoryFirestore.paymentReferences.get(pendingRefHash)?.status).toBe('reserved');
+  });
+
+  it('Enforces strict owner-based /feedback/{feedbackId} and /paymentReferences/{refHash} security rules in firestore.rules', () => {
+    const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
+    const rulesSource = fs.readFileSync(rulesPath, 'utf-8');
+
+    // 1. Verify /feedback/{feedbackId} rule block & helper exist in firestore.rules
+    expect(rulesSource).toContain('function isValidFeedbackPayload(data, feedbackId)');
+    expect(rulesSource).toContain('match /feedback/{feedbackId}');
+    expect(rulesSource).toContain("data.type in ['feature', 'bug']");
+    expect(rulesSource).toContain('data.message.size() <= 500');
+    expect(rulesSource).toContain('allow update: if false;');
+
+    // 2. Verify /paymentReferences/{refHash} atomic pending deletion rule exists in firestore.rules
+    expect(rulesSource).toContain("resource.data.status == 'reserved'");
+    expect(rulesSource).toContain(
+      'get(/databases/$(database)/documents/paymentSubmissions/$(resource.data.submissionId)).data.userId == request.auth.uid'
+    );
+    expect(rulesSource).toContain(
+      "get(/databases/$(database)/documents/paymentSubmissions/$(resource.data.submissionId)).data.status == 'pending_approval'"
+    );
+    expect(rulesSource).toContain(
+      '!existsAfter(/databases/$(database)/documents/paymentSubmissions/$(resource.data.submissionId))'
+    );
+
+    // 3. Deterministic rule evaluator for /feedback/{feedbackId} and /paymentReferences/{refHash}
+    type RuleAuth = { uid: string; email?: string; email_verified?: boolean } | null;
+    const isAdmin = (a: RuleAuth) =>
+      Boolean(a && a.email_verified === true && a.email === OWNER_ADMIN_EMAIL);
+
+    const evalCreateFeedback = (a: RuleAuth, feedbackId: string, data: Record<string, any>) => {
+      if (!a) return false;
+      const allowedKeys = new Set(['id', 'userId', 'userEmail', 'type', 'message', 'createdAt']);
+      const requiredKeys = ['id', 'userId', 'type', 'message', 'createdAt'];
+      if (!Object.keys(data).every((k) => allowedKeys.has(k))) return false;
+      if (!requiredKeys.every((k) => k in data)) return false;
+      if (typeof data.id !== 'string' || data.id !== feedbackId || feedbackId.length === 0 || feedbackId.length > 128) return false;
+      if (typeof data.userId !== 'string' || data.userId !== a.uid) return false;
+      if ('userEmail' in data && (typeof data.userEmail !== 'string' || data.userEmail.length > 200)) return false;
+      if (data.type !== 'feature' && data.type !== 'bug') return false;
+      if (typeof data.message !== 'string' || data.message.length === 0 || data.message.length > 500) return false;
+      if (typeof data.createdAt !== 'string' || data.createdAt.length === 0 || data.createdAt.length > 64) return false;
+      return true;
+    };
+
+    const evalReadOrDeleteFeedback = (a: RuleAuth, resourceData: Record<string, any>) =>
+      Boolean((a && resourceData.userId === a.uid) || isAdmin(a));
+
+    const evalUpdateFeedback = () => false;
+
+    const riderA: RuleAuth = { uid: 'uid-rider-a', email: 'a@motocare.ph', email_verified: true };
+    const riderB: RuleAuth = { uid: 'uid-rider-b', email: 'b@motocare.ph', email_verified: true };
+    const adminUser: RuleAuth = { uid: 'uid-admin', email: OWNER_ADMIN_EMAIL, email_verified: true };
+
+    const validFeedback = {
+      id: 'fb_101',
+      userId: 'uid-rider-a',
+      userEmail: 'a@motocare.ph',
+      type: 'bug',
+      message: 'Odometer modal close button test.',
+      createdAt: '2026-11-18T10:00:00.000Z',
+    };
+
+    // Owner create succeeds
+    expect(evalCreateFeedback(riderA, 'fb_101', validFeedback)).toBe(true);
+    // Unauthenticated or cross-user create fails
+    expect(evalCreateFeedback(null, 'fb_101', validFeedback)).toBe(false);
+    expect(evalCreateFeedback(riderB, 'fb_101', validFeedback)).toBe(false);
+    // Invalid type, empty message, >500 char message, or extra field fails
+    expect(evalCreateFeedback(riderA, 'fb_101', { ...validFeedback, type: 'other' })).toBe(false);
+    expect(evalCreateFeedback(riderA, 'fb_101', { ...validFeedback, message: '' })).toBe(false);
+    expect(evalCreateFeedback(riderA, 'fb_101', { ...validFeedback, message: 'x'.repeat(501) })).toBe(false);
+    expect(evalCreateFeedback(riderA, 'fb_101', { ...validFeedback, role: 'admin' })).toBe(false);
+
+    // Owner and admin can read/delete; other rider cannot; update is always blocked
+    expect(evalReadOrDeleteFeedback(riderA, validFeedback)).toBe(true);
+    expect(evalReadOrDeleteFeedback(adminUser, validFeedback)).toBe(true);
+    expect(evalReadOrDeleteFeedback(riderB, validFeedback)).toBe(false);
+    expect(evalUpdateFeedback()).toBe(false);
+
+    // Evaluate /paymentReferences/{refHash} delete rule
+    const evalDeletePaymentReference = (
+      a: RuleAuth,
+      refHash: string,
+      refResource: Record<string, any>,
+      submissionsBefore: Map<string, Record<string, any>>,
+      submissionsAfter: Map<string, Record<string, any>>
+    ) => {
+      if (isAdmin(a)) return true;
+      if (!a) return false;
+      if (refResource.status !== 'reserved') return false;
+      const subId = refResource.submissionId;
+      if (typeof subId !== 'string' || subId.length === 0) return false;
+      const subBefore = submissionsBefore.get(subId);
+      if (!subBefore) return false;
+      if (subBefore.userId !== a.uid) return false;
+      if (subBefore.status !== 'pending_approval') return false;
+      if (subBefore.referenceHash !== refHash) return false;
+      if (submissionsAfter.has(subId)) return false;
+      return true;
+    };
+
+    const subBeforeMap = new Map([
+      [
+        'pay_a',
+        {
+          id: 'pay_a',
+          userId: 'uid-rider-a',
+          status: 'pending_approval',
+          referenceHash: 'hash_a',
+        },
+      ],
+    ]);
+    const subAfterDeletedMap = new Map<string, Record<string, any>>();
+
+    // Rider A deleting their own reserved reference atomically with pending submission succeeds
+    expect(
+      evalDeletePaymentReference(
+        riderA,
+        'hash_a',
+        { id: 'hash_a', status: 'reserved', submissionId: 'pay_a' },
+        subBeforeMap,
+        subAfterDeletedMap
+      )
+    ).toBe(true);
+
+    // Rider B cannot delete Rider A's reference
+    expect(
+      evalDeletePaymentReference(
+        riderB,
+        'hash_a',
+        { id: 'hash_a', status: 'reserved', submissionId: 'pay_a' },
+        subBeforeMap,
+        subAfterDeletedMap
+      )
+    ).toBe(false);
+
+    // Rider A cannot delete if submission is NOT deleted in the same batch
+    expect(
+      evalDeletePaymentReference(
+        riderA,
+        'hash_a',
+        { id: 'hash_a', status: 'reserved', submissionId: 'pay_a' },
+        subBeforeMap,
+        subBeforeMap
+      )
+    ).toBe(false);
+
+    // Rider A cannot delete if reference is already approved or rejected
+    expect(
+      evalDeletePaymentReference(
+        riderA,
+        'hash_a',
+        { id: 'hash_a', status: 'approved', submissionId: 'pay_a' },
+        subBeforeMap,
+        subAfterDeletedMap
+      )
+    ).toBe(false);
+  });
+
+  it('Cleans up sensitive admin caches, notifications, pre-ride state, and eligible UID caches on Sign-Out while preserving unsynced offline mutation queues', () => {
+    const syncedUid = 'uid-signout-synced';
+    const offlineUid = 'uid-signout-offline';
+
+    // -------------------------------------------------------------------------
+    // PART A: Sign-out when user has NO pending offline mutations
+    // -------------------------------------------------------------------------
+    localStorage.setItem(
+      STORAGE_KEYS.USER_ACCOUNTS,
+      JSON.stringify([{ id: 'u1', email: 'sensitive@rider.ph', referenceNumber: 'GCASH999' }])
+    );
+    localStorage.setItem('motocare_app_notifications_v4', JSON.stringify(['notif-1']));
+    localStorage.setItem(STORAGE_KEYS.PRE_RIDE, JSON.stringify([{ id: 'pr-1', checked: true }]));
+    localStorage.setItem(STORAGE_KEYS.SUBSCRIPTION, JSON.stringify({ tier: 'pro' }));
+    localStorage.setItem(getUserScopedKey(syncedUid, 'motorcycles'), JSON.stringify([{ id: 'b1' }]));
+    localStorage.setItem(getUserScopedKey(syncedUid, 'reminders'), JSON.stringify([{ id: 'r1' }]));
+    localStorage.setItem(getUserScopedKey(syncedUid, 'records'), JSON.stringify([{ id: 'rec1' }]));
+    localStorage.setItem(getUserScopedKey(syncedUid, 'active_bike_id'), 'b1');
+    localStorage.setItem(getPreMigrationBackupKey(syncedUid), JSON.stringify({ bikes: [] }));
+
+    cleanupLocalDataOnSignOut(syncedUid);
+
+    // Sensitive admin cache, notifications, pre-ride state, and all synced UID caches are removed
+    expect(localStorage.getItem(STORAGE_KEYS.USER_ACCOUNTS)).toBeNull();
+    expect(localStorage.getItem('motocare_app_notifications_v4')).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.PRE_RIDE)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.SUBSCRIPTION)).toBeNull();
+    expect(localStorage.getItem(getUserScopedKey(syncedUid, 'motorcycles'))).toBeNull();
+    expect(localStorage.getItem(getUserScopedKey(syncedUid, 'reminders'))).toBeNull();
+    expect(localStorage.getItem(getUserScopedKey(syncedUid, 'records'))).toBeNull();
+    expect(localStorage.getItem(getUserScopedKey(syncedUid, 'active_bike_id'))).toBeNull();
+    expect(localStorage.getItem(getPreMigrationBackupKey(syncedUid))).toBeNull();
+
+    // -------------------------------------------------------------------------
+    // PART B: Sign-out when user HAS unsynced offline mutations queued
+    // -------------------------------------------------------------------------
+    localStorage.setItem(
+      STORAGE_KEYS.USER_ACCOUNTS,
+      JSON.stringify([{ id: 'u2', email: 'admin.cache@rider.ph' }])
+    );
+    localStorage.setItem('motocare_app_notifications_v4', JSON.stringify(['notif-2']));
+    localStorage.setItem(STORAGE_KEYS.PRE_RIDE, JSON.stringify([{ id: 'pr-2', checked: true }]));
+    localStorage.setItem(getUserScopedKey(offlineUid, 'motorcycles'), JSON.stringify([{ id: 'b-offline' }]));
+    localStorage.setItem(getUserScopedKey(offlineUid, 'reminders'), JSON.stringify([{ id: 'r-Quarantined' }]));
+    localStorage.setItem(getUserScopedKey(offlineUid, 'records'), JSON.stringify([{ id: 'rec-synced' }]));
+
+    // Enqueue an unsynced motorcycle mutation and seed a quarantined reminder mutation
+    enqueueOfflineMutation({
+      userId: offlineUid,
+      entity: 'motorcycle',
+      action: 'upsert',
+      targetId: 'b-offline',
+      payload: { id: 'b-offline', nickname: 'Offline Scooter' },
+      baseCloudVersion: 1,
+    });
+    localStorage.setItem(
+      getQuarantinedMutationQueueKey(offlineUid),
+      JSON.stringify([
+        {
+          id: 'q-rem-1',
+          userId: offlineUid,
+          entity: 'reminder',
+          action: 'upsert',
+          targetId: 'r-Quarantined',
+          payload: { id: 'r-Quarantined' },
+          failureClassification: 'version_conflict',
+          quarantinedAt: new Date().toISOString(),
+        },
+      ])
+    );
+
+    cleanupLocalDataOnSignOut(offlineUid);
+
+    // Admin payment cache, notifications, and pre-ride state are ALWAYS cleared
+    expect(localStorage.getItem(STORAGE_KEYS.USER_ACCOUNTS)).toBeNull();
+    expect(localStorage.getItem('motocare_app_notifications_v4')).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.PRE_RIDE)).toBeNull();
+
+    // Unsynced offline mutation queue and quarantined queue are strictly preserved!
+    expect(getOfflineMutationQueue(offlineUid)).toHaveLength(1);
+    expect(getOfflineMutationQueue(offlineUid)[0].targetId).toBe('b-offline');
+    expect(localStorage.getItem(getOfflineMutationQueueKey(offlineUid))).not.toBeNull();
+    expect(localStorage.getItem(getQuarantinedMutationQueueKey(offlineUid))).not.toBeNull();
+
+    // Caches for domains with unsynced mutations (motorcycles, reminders) are preserved,
+    // while the domain with no unsynced mutations (records) is cleaned up
+    expect(localStorage.getItem(getUserScopedKey(offlineUid, 'motorcycles'))).not.toBeNull();
+    expect(localStorage.getItem(getUserScopedKey(offlineUid, 'reminders'))).not.toBeNull();
+    expect(localStorage.getItem(getUserScopedKey(offlineUid, 'records'))).toBeNull();
   });
 });

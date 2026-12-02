@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import { MaintenanceReminder, Motorcycle } from '../types';
-import { AlertTriangle, Wrench, X, Bell, Vibrate } from 'lucide-react';
+import { AlertTriangle, Wrench, X, Bell, Vibrate, Clock } from 'lucide-react';
 import {
   vibratePhone,
   getNotificationPermission,
   requestNotificationPermission,
+  triggerApproachingAlert,
 } from '../utils/notifications';
 import { sounds } from '../utils/audio';
 
 interface OverdueAlertBannerProps {
   overdueReminders: MaintenanceReminder[];
+  approachingReminders?: MaintenanceReminder[];
   bike: Motorcycle;
   onOpenServiceModal: (reminder: MaintenanceReminder) => void;
   onDismiss: () => void;
@@ -17,6 +19,7 @@ interface OverdueAlertBannerProps {
 
 export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
   overdueReminders,
+  approachingReminders = [],
   bike,
   onOpenServiceModal,
   onDismiss,
@@ -26,16 +29,145 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
   );
   const [vibrating, setVibrating] = useState(false);
 
-  if (overdueReminders.length === 0) return null;
+  const hasOverdue = overdueReminders.length > 0;
+  const hasApproaching = approachingReminders.length > 0;
 
-  const primaryOverdue = overdueReminders[0];
-  const overdueDistanceKm = bike.odometer - primaryOverdue.nextDueOdo;
+  if (!hasOverdue && !hasApproaching) return null;
 
   const handleEnableNotifications = async () => {
     sounds.playClick();
     const newPerm = await requestNotificationPermission();
     setPermission(newPerm);
   };
+
+  if (!hasOverdue && hasApproaching) {
+    const primaryApproaching = approachingReminders[0];
+    const remainingKm = Math.max(1, primaryApproaching.nextDueOdo - bike.odometer);
+
+    const handleTriggerApproachingAlert = () => {
+      setVibrating(true);
+      triggerApproachingAlert(primaryApproaching, bike, remainingKm);
+      setTimeout(() => setVibrating(false), 1200);
+    };
+
+    return (
+      <div
+        data-testid="approaching-alert-banner"
+        className="bg-gradient-to-r from-amber-500 via-orange-500 to-[#FF6B00] text-white rounded-3xl p-4 sm:p-5 shadow-xl shadow-orange-500/25 border-2 border-amber-300 relative overflow-hidden animate-in slide-in-from-top-3 duration-300"
+      >
+        <div className="absolute -top-12 -right-12 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none animate-pulse" />
+
+        <div className="relative z-10 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="relative flex h-3.5 w-3.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+                <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-amber-200" />
+              </span>
+              <div className="flex items-center gap-1.5 font-extrabold text-xs uppercase tracking-wider text-amber-100">
+                <Clock className="w-4 h-4 text-white" />
+                <span>
+                  {approachingReminders.length > 1
+                    ? `${approachingReminders.length} Maintenance Tasks Approaching!`
+                    : 'Maintenance Reminder Approaching!'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="approaching-banner-push-btn"
+                onClick={handleTriggerApproachingAlert}
+                className={`p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                  vibrating ? 'animate-bounce text-amber-200' : ''
+                }`}
+                title="Send Push Notification & Vibrate"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                <span className="hidden xs:inline">Notify</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onDismiss}
+                className="p-1.5 rounded-xl text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+                title="Dismiss Alert"
+                aria-label="Dismiss approaching maintenance alert"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <h4 className="text-base sm:text-lg font-black leading-tight drop-shadow-sm">
+              {primaryApproaching.title}
+            </h4>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-orange-50">
+              <span>
+                Bike: <strong className="text-white">{bike.nickname || bike.model}</strong>
+              </span>
+              <span>·</span>
+              <span>
+                Current Odo:{' '}
+                <strong className="text-white font-mono">{bike.odometer.toLocaleString()} km</strong>
+              </span>
+              <span>·</span>
+              <span className="text-amber-100 font-extrabold font-mono">
+                Due in {remainingKm.toLocaleString()} km (at {primaryApproaching.nextDueOdo.toLocaleString()} km)
+              </span>
+            </div>
+          </div>
+
+          {approachingReminders.length > 1 && (
+            <div className="text-[11px] text-orange-50 bg-black/20 rounded-xl px-3 py-1.5 flex items-center justify-between">
+              <span>
+                Also due soon:{' '}
+                {approachingReminders
+                  .slice(1)
+                  .map((r) => `${r.title} (${Math.max(1, r.nextDueOdo - bike.odometer)} km left)`)
+                  .join(', ')}
+              </span>
+              <span className="font-bold text-amber-200 shrink-0 ml-2">
+                +{approachingReminders.length - 1} more
+              </span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playSuccess();
+                onOpenServiceModal(primaryApproaching);
+              }}
+              className="flex-1 py-2.5 px-4 bg-white hover:bg-amber-50 text-[#EA580C] font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              <span>Log Service Early</span>
+            </button>
+
+            {permission !== 'granted' && (
+              <button
+                type="button"
+                data-testid="approaching-enable-push-btn"
+                onClick={handleEnableNotifications}
+                className="py-2.5 px-3 bg-slate-900/70 hover:bg-slate-900/90 border border-amber-200/40 text-amber-200 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                title="Allow browser push notifications for approaching maintenance"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                <span>Allow OS Push</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const primaryOverdue = overdueReminders[0];
+  const overdueDistanceKm = bike.odometer - primaryOverdue.nextDueOdo;
 
   const handleReVibrate = () => {
     setVibrating(true);
@@ -45,7 +177,10 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
   };
 
   return (
-    <div className="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white rounded-3xl p-4 sm:p-5 shadow-xl shadow-red-600/30 border-2 border-red-400 relative overflow-hidden animate-in slide-in-from-top-3 duration-300">
+    <div
+      data-testid="overdue-alert-banner"
+      className="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white rounded-3xl p-4 sm:p-5 shadow-xl shadow-red-600/30 border-2 border-red-400 relative overflow-hidden animate-in slide-in-from-top-3 duration-300"
+    >
       {/* Background Warning Glow Pulse */}
       <div className="absolute -top-12 -right-12 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none animate-pulse" />
 
@@ -121,6 +256,17 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
           </div>
         )}
 
+        {approachingReminders.length > 0 && (
+          <div className="text-[11px] text-amber-100 bg-black/20 rounded-xl px-3 py-1.5 flex items-center justify-between">
+            <span>
+              Approaching soon:{' '}
+              {approachingReminders
+                .map((r) => `${r.title} (${Math.max(1, r.nextDueOdo - bike.odometer)} km left)`)
+                .join(', ')}
+            </span>
+          </div>
+        )}
+
         {/* Action Row */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button
@@ -152,3 +298,4 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
     </div>
   );
 };
+

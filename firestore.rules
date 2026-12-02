@@ -297,6 +297,30 @@ service cloud.firestore {
         );
     }
 
+    function isValidFeedbackPayload(data, feedbackId) {
+      return data.keys().hasOnly([
+          'id', 'userId', 'userEmail', 'type', 'message', 'createdAt'
+        ]) &&
+        data.keys().hasAll([
+          'id', 'userId', 'type', 'message', 'createdAt'
+        ]) &&
+        data.id is string &&
+        data.id == feedbackId &&
+        feedbackId.size() > 0 &&
+        feedbackId.size() <= 128 &&
+        data.userId is string &&
+        data.userId == request.auth.uid &&
+        (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 200)) &&
+        data.type in ['feature', 'bug'] &&
+        data.message is string &&
+        data.message.size() > 0 &&
+        data.message.size() <= 500 &&
+        (
+          (data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64) ||
+          data.createdAt is timestamp
+        );
+    }
+
     // ===============================================================
     // 1. Admins Registry (/admins/{adminId})
     // ===============================================================
@@ -497,14 +521,40 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if (isOwner(resource.data.userId) && resource.data.status == 'pending_approval') || isAdmin();
+      allow delete: if (
+        isOwner(resource.data.userId) &&
+        resource.data.status == 'pending_approval' &&
+        (
+          !('referenceHash' in resource.data) ||
+          !(resource.data.referenceHash is string) ||
+          resource.data.referenceHash.size() == 0 ||
+          !existsAfter(/databases/$(database)/documents/paymentReferences/$(resource.data.referenceHash))
+        )
+      ) || isAdmin();
     }
 
     // ===============================================================
     // 7. Payment Reference Uniqueness Index (/paymentReferences/{refHash})
     // ===============================================================
     match /paymentReferences/{refHash} {
-      allow get, list, update, delete: if isAdmin();
+      allow get, list, update: if isAdmin();
+
+      // Riders can only delete a 'reserved' reference hash if it belongs to their own
+      // 'pending_approval' payment submission and that submission is deleted atomically in the same batch/transaction.
+      // Approved or rejected payment references can never be deleted by riders, preserving anti-fraud replay protection.
+      allow delete: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.status == 'reserved' &&
+        ('submissionId' in resource.data) &&
+        resource.data.submissionId is string &&
+        resource.data.submissionId.size() > 0 &&
+        exists(/databases/$(database)/documents/paymentSubmissions/$(resource.data.submissionId)) &&
+        get(/databases/$(database)/documents/paymentSubmissions/$(resource.data.submissionId)).data.userId == request.auth.uid &&
+        get(/databases/$(database)/documents/paymentSubmissions/$(resource.data.submissionId)).data.status == 'pending_approval' &&
+        get(/databases/$(database)/documents/paymentSubmissions/$(resource.data.submissionId)).data.referenceHash == refHash &&
+        !existsAfter(/databases/$(database)/documents/paymentSubmissions/$(resource.data.submissionId))
+      );
+
       allow create: if isSignedIn() &&
         request.resource.data.keys().hasOnly(['id', 'status', 'createdAt', 'submissionId']) &&
         request.resource.data.id == refHash &&
@@ -538,6 +588,25 @@ service cloud.firestore {
         (isUserPro(request.auth.uid) || isAdmin());
 
       // Owner can delete their own entries (and admin can delete for account cleanup).
+      allow delete: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+    }
+
+    // ===============================================================
+    // 9. Quick Feedback & Bug Reports (/feedback/{feedbackId})
+    // ===============================================================
+    match /feedback/{feedbackId} {
+      // Signed-in owners can read/query only their own feedback (for account deletion cleanup);
+      // verified admins can read/list all feedback for support review.
+      allow get, list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+
+      // Only authenticated users can submit feedback under their own UID with strict field validation.
+      allow create: if isSignedIn() &&
+        isValidFeedbackPayload(request.resource.data, feedbackId);
+
+      // Feedback submissions are immutable after creation.
+      allow update: if false;
+
+      // Owners can delete their own feedback (during account erasure) and admins can delete for moderation.
       allow delete: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
     }
 

@@ -52,6 +52,7 @@ interface NavbarProps {
   onOpenAdminPortal?: () => void;
   overdueCount: number;
   overdueReminders?: MaintenanceReminder[];
+  approachingReminders?: MaintenanceReminder[];
   onOpenServiceForReminder?: (reminder: MaintenanceReminder) => void;
   onOpenAuthScreen?: (mode?: 'signin' | 'register') => void;
   theme?: ThemeMode;
@@ -81,6 +82,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAdminPortal,
   overdueCount,
   overdueReminders = [],
+  approachingReminders: propApproachingReminders,
   onOpenServiceForReminder,
   onOpenAuthScreen,
   theme: propTheme,
@@ -90,6 +92,19 @@ export const Navbar: React.FC<NavbarProps> = ({
   onDownloadPdfReport,
   onDeleteAccount,
 }) => {
+  const approachingReminders = React.useMemo(() => {
+    if (propApproachingReminders) return propApproachingReminders;
+    if (!activeBike) return [];
+    return reminders.filter((r) => {
+      if (r.bikeId && r.bikeId !== activeBike.id) return false;
+      const remKm = r.nextDueOdo - activeBike.odometer;
+      return remKm > 0 && remKm <= 350;
+    });
+  }, [propApproachingReminders, activeBike, reminders]);
+
+  const approachingCount = approachingReminders.length;
+  const totalAlertCount = overdueCount + approachingCount;
+
   const {
     user,
     hasProAccess: contextHasProAccess,
@@ -389,29 +404,46 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="relative shrink-0" ref={bellContainerRef}>
               <button
                 type="button"
+                data-testid="notification-bell-button"
                 onClick={() => setBellOpen(!bellOpen)}
-                className="p-1.5 sm:p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors relative"
+                className="p-1.5 sm:p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors relative cursor-pointer"
                 title="Notifications"
                 aria-label="View maintenance notifications"
               >
                 <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
-                {overdueCount > 0 && (
-                  <span className="absolute top-1 sm:top-1.5 right-1 sm:right-1.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white animate-pulse" />
+                {totalAlertCount > 0 && (
+                  <span
+                    className={`absolute top-1 sm:top-1.5 right-1 sm:right-1.5 w-2 h-2 rounded-full ring-2 ring-white animate-pulse ${
+                      overdueCount > 0 ? 'bg-red-500' : 'bg-amber-500'
+                    }`}
+                  />
                 )}
               </button>
 
               {bellOpen && (
-                <div className="fixed inset-x-2.5 top-16 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 sm:mt-2 sm:w-80 max-w-[calc(100vw-1.25rem)] bg-white rounded-3xl shadow-2xl border border-slate-100 p-4 z-50 text-xs space-y-3 animate-in fade-in zoom-in-95 duration-100">
-                  <div className="font-extrabold text-slate-900 pb-2 border-b border-slate-100 flex items-center justify-between">
+                <div
+                  data-testid="notification-bell-dropdown"
+                  className="fixed inset-x-2.5 top-16 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 sm:mt-2 sm:w-80 max-w-[calc(100vw-1.25rem)] bg-white rounded-3xl shadow-2xl border border-slate-100 p-4 z-50 text-xs space-y-3 animate-in fade-in zoom-in-95 duration-100"
+                >
+                  <div className="font-extrabold text-slate-900 pb-2 border-b border-slate-100 flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                       <Bell className="w-4 h-4 text-[#FF6B00]" />
                       <span>Maintenance Alerts</span>
                     </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                      overdueCount > 0 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
-                    }`}>
-                      {overdueCount} Overdue
-                    </span>
+                    <div className="flex items-center gap-1">
+                      {approachingCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800">
+                          {approachingCount} Due Soon
+                        </span>
+                      )}
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          overdueCount > 0 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                        }`}
+                      >
+                        {overdueCount} Overdue
+                      </span>
+                    </div>
                   </div>
 
                   {/* Push Notification & Vibration Controls */}
@@ -419,11 +451,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
                         <Vibrate className="w-3.5 h-3.5 text-blue-600" />
-                        <span>Phone Push & Vibration</span>
+                        <span>Phone Push &amp; Vibration</span>
                       </span>
-                      <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
-                        notifPerm === 'granted' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
-                      }`}>
+                      <span
+                        className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
+                          notifPerm === 'granted' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
                         {notifPerm === 'granted' ? 'ACTIVE ✓' : 'STANDBY'}
                       </span>
                     </div>
@@ -432,16 +466,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                       {notifPerm !== 'granted' && (
                         <button
                           type="button"
+                          data-testid="enable-push-notifications-btn"
                           onClick={handleRequestPermission}
-                          className="flex-1 py-1.5 px-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] rounded-xl transition-colors shadow-sm"
+                          className="flex-1 py-1.5 px-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] rounded-xl transition-colors shadow-sm cursor-pointer"
                         >
                           Enable Browser Alerts
                         </button>
                       )}
                       <button
                         type="button"
+                        data-testid="test-push-vibration-btn"
                         onClick={handleTestAlert}
-                        className={`flex-1 py-1.5 px-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[10px] rounded-xl transition-colors shadow-2xs flex items-center justify-center gap-1 ${
+                        className={`flex-1 py-1.5 px-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[10px] rounded-xl transition-colors shadow-2xs flex items-center justify-center gap-1 cursor-pointer ${
                           testingVibration ? 'animate-bounce text-[#FF6B00]' : ''
                         }`}
                       >
@@ -451,9 +487,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </div>
                   </div>
 
-                  {/* Overdue Task List */}
+                  {/* Overdue & Approaching Task List */}
                   <div className="space-y-1.5 max-h-56 overflow-y-auto">
-                    {overdueReminders && overdueReminders.length > 0 ? (
+                    {overdueReminders && overdueReminders.length > 0 &&
                       overdueReminders.map((rem) => {
                         const overdueKm = (activeBike?.odometer || 0) - rem.nextDueOdo;
                         return (
@@ -466,7 +502,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 <AlertTriangle className="w-3 h-3" />
                                 <span>OVERDUE by {Math.abs(overdueKm).toLocaleString()} km</span>
                               </span>
-                              <span className="text-slate-400 font-mono">Due: {rem.nextDueOdo.toLocaleString()} km</span>
+                              <span className="text-slate-400 font-mono">
+                                Due: {rem.nextDueOdo.toLocaleString()} km
+                              </span>
                             </div>
                             <div className="font-bold text-slate-800 text-xs truncate">{rem.title}</div>
                             {onOpenServiceForReminder && (
@@ -476,19 +514,57 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   setBellOpen(false);
                                   onOpenServiceForReminder(rem);
                                 }}
-                                className="text-[10px] font-bold text-[#FF6B00] hover:underline block pt-0.5"
+                                className="text-[10px] font-bold text-[#FF6B00] hover:underline block pt-0.5 cursor-pointer"
                               >
                                 + Mark as Serviced Now →
                               </button>
                             )}
                           </div>
                         );
-                      })
-                    ) : (
+                      })}
+
+                    {approachingReminders.length > 0 &&
+                      approachingReminders.map((rem) => {
+                        const remainingKm = Math.max(1, rem.nextDueOdo - (activeBike?.odometer || 0));
+                        return (
+                          <div
+                            key={rem.id}
+                            data-testid="approaching-notification-item"
+                            className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-2xl text-left space-y-1"
+                          >
+                            <div className="flex items-center justify-between text-[10px]">
+                              <span className="font-extrabold text-amber-800 flex items-center gap-1">
+                                <Bell className="w-3 h-3 text-[#FF6B00]" />
+                                <span>DUE SOON in {remainingKm.toLocaleString()} km</span>
+                              </span>
+                              <span className="text-slate-400 font-mono">
+                                At: {rem.nextDueOdo.toLocaleString()} km
+                              </span>
+                            </div>
+                            <div className="font-bold text-slate-800 text-xs truncate">{rem.title}</div>
+                            {onOpenServiceForReminder && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBellOpen(false);
+                                  onOpenServiceForReminder(rem);
+                                }}
+                                className="text-[10px] font-bold text-[#FF6B00] hover:underline block pt-0.5 cursor-pointer"
+                              >
+                                + Log Service Now →
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                    {overdueCount === 0 && approachingCount === 0 && (
                       <div className="py-3 text-center text-slate-500">
                         <Check className="w-6 h-6 text-emerald-500 mx-auto mb-1" />
                         <p className="font-medium text-xs">All PMS intervals are up to date!</p>
-                        <p className="text-[10px] text-slate-400">Alerts will trigger when odometer passes service km.</p>
+                        <p className="text-[10px] text-slate-400">
+                          Push alerts trigger when your odometer approaches or reaches due mileage.
+                        </p>
                       </div>
                     )}
                   </div>

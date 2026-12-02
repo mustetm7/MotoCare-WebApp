@@ -82,7 +82,8 @@ import { GpsRideTrackerSheet } from './components/GpsRideTrackerSheet';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OverdueAlertBanner } from './components/OverdueAlertBanner';
 import { LegacyMigrationModal } from './components/LegacyMigrationModal';
-import { Plus, CheckCircle2, Sparkles } from 'lucide-react';
+import { PrivacyPolicyContent } from './components/PrivacyPolicyContent';
+import { Plus, CheckCircle2, Sparkles, ShieldCheck, X } from 'lucide-react';
 import { sounds } from './utils/audio';
 
 function createDefaultRemindersForBike(bike: Motorcycle): MaintenanceReminder[] {
@@ -600,6 +601,7 @@ export function App() {
   const [gpsTrackerOpen, setGpsTrackerOpen] = useState(false);
   const [gpsSessionActive, setGpsSessionActive] = useState(false);
   const [overdueBannerDismissed, setOverdueBannerDismissed] = useState(false);
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
 
   // Quick Feedback Form States (Footer)
   const [feedbackType, setFeedbackType] = useState<'feature' | 'bug'>('feature');
@@ -620,7 +622,7 @@ export function App() {
   useEffect(() => {
     if (user?.uid) {
       saveUserScopedMotorcycles(user.uid, motorcycles);
-    } else {
+    } else if (!motorcycles.some((b) => Boolean(b.userId))) {
       saveMotorcycles(motorcycles);
     }
   }, [motorcycles, user?.uid]);
@@ -628,7 +630,7 @@ export function App() {
   useEffect(() => {
     if (user?.uid) {
       saveUserScopedReminders(user.uid, reminders);
-    } else {
+    } else if (!reminders.some((r) => Boolean(r.userId))) {
       saveReminders(reminders);
     }
   }, [reminders, user?.uid]);
@@ -636,7 +638,7 @@ export function App() {
   useEffect(() => {
     if (user?.uid) {
       saveUserScopedServiceRecords(user.uid, serviceRecords);
-    } else {
+    } else if (!serviceRecords.some((r) => Boolean(r.userId))) {
       saveServiceRecords(serviceRecords);
     }
   }, [serviceRecords, user?.uid]);
@@ -645,11 +647,11 @@ export function App() {
     if (activeBikeId) {
       if (user?.uid) {
         saveUserScopedActiveBikeId(user.uid, activeBikeId);
-      } else {
+      } else if (!motorcycles.some((b) => Boolean(b.userId))) {
         saveActiveBikeId(activeBikeId);
       }
     }
-  }, [activeBikeId, user?.uid]);
+  }, [activeBikeId, user?.uid, motorcycles]);
 
   useEffect(() => {
     savePreRideItems(preRideItems);
@@ -677,17 +679,28 @@ export function App() {
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [serviceRecords, activeBike]);
 
-  // Overdue Reminders Calculation
+  // Overdue & Approaching Reminders Calculation based on Active Bike's Odometer
   const overdueReminders = useMemo(() => {
     if (!activeBike) return [];
     return activeBikeReminders.filter((r) => r.nextDueOdo - activeBike.odometer <= 0);
+  }, [activeBike, activeBikeReminders]);
+
+  const approachingReminders = useMemo(() => {
+    if (!activeBike) return [];
+    return activeBikeReminders.filter((r) => {
+      const remainingKm = r.nextDueOdo - activeBike.odometer;
+      return remainingKm > 0 && remainingKm <= 350;
+    });
   }, [activeBike, activeBikeReminders]);
 
   const overdueCount = overdueReminders.length;
 
   useEffect(() => {
     if (activeBike && activeBikeReminders.length > 0) {
-      checkAndTriggerOverdueNotifications(activeBike, activeBikeReminders);
+      const triggered = checkAndTriggerOverdueNotifications(activeBike, activeBikeReminders);
+      if (triggered.length > 0) {
+        setOverdueBannerDismissed(false);
+      }
     }
   }, [activeBike, activeBikeReminders]);
 
@@ -997,6 +1010,61 @@ export function App() {
       handleUpdateOdometer(maxImportedOdo);
     }
 
+    // Advance matching reminders if an imported record's category/title matches and has a newer odometer reading
+    if (activeBike) {
+      const updatedRemindersForSync: MaintenanceReminder[] = [];
+      setReminders((prev) => {
+        const next = prev.map((rem) => {
+          if (rem.bikeId !== activeBike.id) return rem;
+          const matchingImported = scopedRecords
+            .filter((rec) => {
+              if (rec.bikeId && rec.bikeId !== activeBike.id) return false;
+              const sameCategory =
+                rec.category &&
+                rem.category &&
+                rec.category.toLowerCase() === rem.category.toLowerCase();
+              const titleMatches =
+                rec.title.toLowerCase().includes(rem.title.toLowerCase()) ||
+                rem.title.toLowerCase().includes(rec.title.toLowerCase());
+              return (sameCategory || titleMatches) && rec.odometer > rem.lastCompletedOdo;
+            })
+            .sort((a, b) => b.odometer - a.odometer)[0];
+
+          if (!matchingImported) return rem;
+          const updatedRem: MaintenanceReminder = {
+            ...rem,
+            lastCompletedOdo: matchingImported.odometer,
+            lastCompletedDate: matchingImported.date,
+            nextDueOdo: matchingImported.odometer + rem.intervalKm,
+          };
+          updatedRemindersForSync.push(updatedRem);
+          return updatedRem;
+        });
+
+        if (updatedRemindersForSync.length > 0) {
+          if (user?.uid) {
+            saveUserScopedReminders(user.uid, next);
+          } else {
+            saveReminders(next);
+          }
+        }
+        return next;
+      });
+
+      if (user?.uid && updatedRemindersForSync.length > 0) {
+        updatedRemindersForSync.forEach((rem) => {
+          executeDirectOnlineWrite({
+            userId: user.uid,
+            entity: 'reminder',
+            action: 'upsert',
+            targetId: rem.id,
+            payload: rem as unknown as Record<string, unknown>,
+            preEditRecord: null,
+          });
+        });
+      }
+    }
+
     if (user?.uid) {
       scopedRecords.forEach((rec) => {
         executeDirectOnlineWrite({
@@ -1279,6 +1347,7 @@ export function App() {
         onOpenAdminPortal={isExactAdmin ? handleOpenAdminPortal : undefined}
         overdueCount={overdueCount}
         overdueReminders={overdueReminders}
+        approachingReminders={approachingReminders}
         onOpenServiceForReminder={(rem) => {
           setPrefillReminder(rem);
           setServiceModalOpen(true);
@@ -1354,17 +1423,19 @@ export function App() {
           />
         ) : (
           <div className="space-y-5">
-            {!overdueBannerDismissed && overdueReminders.length > 0 && (
-              <OverdueAlertBanner
-                overdueReminders={overdueReminders}
-                bike={activeBike}
-                onOpenServiceModal={(rem) => {
-                  setPrefillReminder(rem);
-                  setServiceModalOpen(true);
-                }}
-                onDismiss={() => setOverdueBannerDismissed(true)}
-              />
-            )}
+            {!overdueBannerDismissed &&
+              (overdueReminders.length > 0 || approachingReminders.length > 0) && (
+                <OverdueAlertBanner
+                  overdueReminders={overdueReminders}
+                  approachingReminders={approachingReminders}
+                  bike={activeBike}
+                  onOpenServiceModal={(rem) => {
+                    setPrefillReminder(rem);
+                    setServiceModalOpen(true);
+                  }}
+                  onDismiss={() => setOverdueBannerDismissed(true)}
+                />
+              )}
 
             <GarageHeader
               bike={activeBike}
@@ -1589,8 +1660,16 @@ export function App() {
 
           <div className="space-y-1.5">
             <p>MotoCare PH • Motorcycle Maintenance &amp; Digital Garage</p>
-            {isExactAdmin && (
-              <div>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                data-testid="footer-privacy-policy-btn"
+                onClick={() => setPrivacyModalOpen(true)}
+                className="text-slate-400 hover:text-[#FF6B00] transition-colors underline cursor-pointer"
+              >
+                Privacy Policy
+              </button>
+              {isExactAdmin && (
                 <button
                   type="button"
                   onClick={handleOpenAdminPortal}
@@ -1598,13 +1677,55 @@ export function App() {
                 >
                   Owner Admin Portal
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </footer>
       </main>
 
       <OfflineIndicator />
+
+      {privacyModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="privacy-policy-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+        >
+          <div className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-100 text-left">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldCheck className="w-5 h-5 text-[#FF6B00] shrink-0" />
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                  MotoCare PH – Privacy Policy
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrivacyModalOpen(false)}
+                aria-label="Close Privacy Policy"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-3 pr-1">
+              <PrivacyPolicyContent />
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPrivacyModalOpen(false)}
+                className="w-full py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#EA580C] text-white font-bold text-xs transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modals */}
       <GarageModal

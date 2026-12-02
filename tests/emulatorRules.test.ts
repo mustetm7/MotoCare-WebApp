@@ -1401,6 +1401,171 @@ export async function runRulesEmulatorSuite(): Promise<{
         )
       );
     });
+
+    await testCase('34. /feedback/{feedbackId} enforces owner-scoped create/read/delete, schema bounds, admin access, and blocks updates -> ALLOW valid / DENY invalid', async () => {
+      const riderACtx = testEnv.authenticatedContext('rider_fb_a', {
+        email: 'fba@example.com',
+        email_verified: true,
+      });
+      const riderBCtx = testEnv.authenticatedContext('rider_fb_b', {
+        email: 'fbb@example.com',
+        email_verified: true,
+      });
+      const adminCtx = testEnv.authenticatedContext('owner_admin', {
+        email: 'mustetm7@gmail.com',
+        email_verified: true,
+      });
+
+      // Valid create by owner succeeds
+      await assertSucceeds(
+        riderACtx.firestore().doc('feedback/fb_1').set({
+          id: 'fb_1',
+          userId: 'rider_fb_a',
+          userEmail: 'fba@example.com',
+          type: 'bug',
+          message: 'Quick odometer modal test feedback.',
+          createdAt: '2026-11-18T12:00:00.000Z',
+        })
+      );
+
+      // Cross-user create fails
+      await assertFails(
+        riderBCtx.firestore().doc('feedback/fb_2').set({
+          id: 'fb_2',
+          userId: 'rider_fb_a',
+          type: 'feature',
+          message: 'Spoofed userId feedback.',
+          createdAt: '2026-11-18T12:00:00.000Z',
+        })
+      );
+
+      // Cross-user read & delete fail
+      await assertFails(riderBCtx.firestore().doc('feedback/fb_1').get());
+      await assertFails(riderBCtx.firestore().doc('feedback/fb_1').delete());
+
+      // Update is strictly blocked even for owner and admin
+      await assertFails(
+        riderACtx.firestore().doc('feedback/fb_1').update({
+          message: 'Edited feedback message.',
+        })
+      );
+
+      // Owner and admin can read; owner can delete own feedback
+      await assertSucceeds(riderACtx.firestore().doc('feedback/fb_1').get());
+      await assertSucceeds(adminCtx.firestore().doc('feedback/fb_1').get());
+      await assertSucceeds(riderACtx.firestore().doc('feedback/fb_1').delete());
+    });
+
+    await testCase('35. Atomic pending /paymentReferences/{refHash} cleanup succeeds for owner while cross-user and approved/rejected reference deletions fail -> ALLOW atomic pending / DENY approved, rejected, or cross-user', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await db.doc('users/rider_ref_owner').set({
+          id: 'rider_ref_owner',
+          uid: 'rider_ref_owner',
+          email: 'refowner@example.com',
+          role: 'rider',
+          subscriptionTier: 'free',
+          bikeCount: 0,
+          pendingSubmissionId: 'sub_pending_ref_1',
+        });
+        await db.doc('paymentSubmissions/sub_pending_ref_1').set({
+          id: 'sub_pending_ref_1',
+          userId: 'rider_ref_owner',
+          userEmail: 'refowner@example.com',
+          userName: 'Ref Owner',
+          bikeModel: 'Click 125i',
+          paymentMethod: 'gcash',
+          referenceNumber: '9001112223334',
+          referenceHash: 'hash_pending_ref_1',
+          amountPhp: 49,
+          status: 'pending_approval',
+          submittedAt: '2026-11-18T10:00:00.000Z',
+        });
+        await db.doc('paymentReferences/hash_pending_ref_1').set({
+          id: 'hash_pending_ref_1',
+          status: 'reserved',
+          createdAt: '2026-11-18T10:00:00.000Z',
+          submissionId: 'sub_pending_ref_1',
+        });
+
+        // Seed an approved reference and a rejected reference for the same user
+        await db.doc('paymentSubmissions/sub_approved_ref_2').set({
+          id: 'sub_approved_ref_2',
+          userId: 'rider_ref_owner',
+          userEmail: 'refowner@example.com',
+          userName: 'Ref Owner',
+          bikeModel: 'Click 125i',
+          paymentMethod: 'gcash',
+          referenceNumber: '9001112223335',
+          referenceHash: 'hash_approved_ref_2',
+          amountPhp: 49,
+          status: 'active_pro',
+          submittedAt: '2026-11-18T09:00:00.000Z',
+        });
+        await db.doc('paymentReferences/hash_approved_ref_2').set({
+          id: 'hash_approved_ref_2',
+          status: 'approved',
+          createdAt: '2026-11-18T09:00:00.000Z',
+          submissionId: 'sub_approved_ref_2',
+        });
+
+        await db.doc('paymentSubmissions/sub_rejected_ref_3').set({
+          id: 'sub_rejected_ref_3',
+          userId: 'rider_ref_owner',
+          userEmail: 'refowner@example.com',
+          userName: 'Ref Owner',
+          bikeModel: 'Click 125i',
+          paymentMethod: 'gcash',
+          referenceNumber: '9001112223336',
+          referenceHash: 'hash_rejected_ref_3',
+          amountPhp: 49,
+          status: 'rejected',
+          submittedAt: '2026-11-18T08:00:00.000Z',
+        });
+        await db.doc('paymentReferences/hash_rejected_ref_3').set({
+          id: 'hash_rejected_ref_3',
+          status: 'rejected',
+          createdAt: '2026-11-18T08:00:00.000Z',
+          submissionId: 'sub_rejected_ref_3',
+        });
+      });
+
+      const ownerCtx = testEnv.authenticatedContext('rider_ref_owner', {
+        email: 'refowner@example.com',
+        email_verified: true,
+      });
+      const otherCtx = testEnv.authenticatedContext('rider_other', {
+        email: 'other@example.com',
+        email_verified: true,
+      });
+
+      // 1. Other user cannot delete rider_ref_owner's reserved payment reference
+      await assertFails(
+        otherCtx.firestore().doc('paymentReferences/hash_pending_ref_1').delete()
+      );
+
+      // 2. Owner cannot delete approved or rejected payment references
+      await assertFails(
+        ownerCtx.firestore().doc('paymentReferences/hash_approved_ref_2').delete()
+      );
+      await assertFails(
+        ownerCtx.firestore().doc('paymentReferences/hash_rejected_ref_3').delete()
+      );
+
+      // 3. Owner cannot delete reserved payment reference alone without deleting the pending submission
+      await assertFails(
+        ownerCtx.firestore().doc('paymentReferences/hash_pending_ref_1').delete()
+      );
+
+      // 4. Owner CAN atomically delete pending submission, reserved paymentReference, and clear pendingSubmissionId
+      const atomicCleanupBatch = ownerCtx.firestore().batch();
+      atomicCleanupBatch.delete(ownerCtx.firestore().doc('paymentSubmissions/sub_pending_ref_1'));
+      atomicCleanupBatch.delete(ownerCtx.firestore().doc('paymentReferences/hash_pending_ref_1'));
+      atomicCleanupBatch.update(ownerCtx.firestore().doc('users/rider_ref_owner'), {
+        pendingSubmissionId: null,
+      });
+      await assertSucceeds(atomicCleanupBatch.commit());
+    });
   } finally {
     await testEnv.cleanup();
   }

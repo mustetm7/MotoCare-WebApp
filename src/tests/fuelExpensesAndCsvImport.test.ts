@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { parseAndValidateMaintenanceCsv } from '../utils/storage';
 import {
   calculateBikeFuelStats,
@@ -6,7 +6,11 @@ import {
   getCurrentManilaDateStr,
   shiftManilaMonthKey,
 } from '../utils/firestoreService';
-import { Motorcycle, ExpenseEntry } from '../types';
+import {
+  checkAndTriggerMaintenanceNotifications,
+  resetNotificationDeduplicationForTest,
+} from '../utils/notifications';
+import { Motorcycle, ExpenseEntry, MaintenanceReminder } from '../types';
 
 const TEST_BIKE: Motorcycle = {
   id: 'bike-nmax-1',
@@ -40,7 +44,7 @@ describe('CSV Import for Maintenance History (parseAndValidateMaintenanceCsv)', 
     expect(result.errors[0]).toContain('service description');
   });
 
-  it('rejects rows with invalid dates, negative kilometers, or empty descriptions while importing valid rows', () => {
+  it('rejects rows with invalid dates, negative kilometers, or empty descriptions while importing valid rows and inferring categories', () => {
     const csv = [
       'Date,Kilometer,Service Description,Total Cost (PHP)',
       '2025-09-10,3500,Engine Oil Change,480',
@@ -57,12 +61,69 @@ describe('CSV Import for Maintenance History (parseAndValidateMaintenanceCsv)', 
     expect(result.validRecords[0].date).toBe('2025-09-10');
     expect(result.validRecords[0].odometer).toBe(3500);
     expect(result.validRecords[0].title).toBe('Engine Oil Change');
+    expect(result.validRecords[0].category).toBe('Engine Oil');
     expect(result.validRecords[0].totalCostPhp).toBe(480);
 
     expect(result.validRecords[1].date).toBe('2025-11-05');
     expect(result.validRecords[1].odometer).toBe(5200);
     expect(result.validRecords[1].title).toBe('CVT Cleaning, Belt Inspection');
+    expect(result.validRecords[1].category).toBe('CVT & Belt');
     expect(result.validRecords[1].totalCostPhp).toBe(650);
+  });
+});
+
+describe('Approaching & Overdue Maintenance Push Notification System', () => {
+  beforeEach(() => {
+    resetNotificationDeduplicationForTest();
+  });
+
+  it('triggers an approaching push notification when active bike odometer is within 350 km of nextDueOdo', () => {
+    const reminders: MaintenanceReminder[] = [
+      {
+        id: 'rem-oil',
+        bikeId: TEST_BIKE.id,
+        title: 'Engine Oil Change',
+        category: 'Engine Oil',
+        intervalKm: 1500,
+        lastCompletedOdo: 3700,
+        nextDueOdo: 5200, // 200 km remaining at odo 5000 -> approaching!
+        lastCompletedDate: '2025-09-01',
+        priority: 'high',
+        notes: 'Use 10W-40 JASO MB',
+        estimatedCostPhp: 450,
+      },
+      {
+        id: 'rem-belt',
+        bikeId: TEST_BIKE.id,
+        title: 'V-Belt Replacement',
+        category: 'CVT & Belt',
+        intervalKm: 10000,
+        lastCompletedOdo: 0,
+        nextDueOdo: 10000, // 5000 km remaining -> OK (no alert)
+        lastCompletedDate: '2025-01-01',
+        priority: 'medium',
+        notes: 'Check rollers and belt',
+        estimatedCostPhp: 1200,
+      },
+    ];
+
+    const triggered = checkAndTriggerMaintenanceNotifications(TEST_BIKE, reminders);
+    expect(triggered).toHaveLength(1);
+    expect(triggered[0].type).toBe('approaching');
+    expect(triggered[0].reminderId).toBe('rem-oil');
+    expect(triggered[0].remainingKm).toBe(200);
+    expect(triggered[0].title).toContain('Approaching');
+
+    // Deduplicated on immediate second call at same milestone
+    const repeatTriggered = checkAndTriggerMaintenanceNotifications(TEST_BIKE, reminders);
+    expect(repeatTriggered).toHaveLength(0);
+
+    // When odometer passes nextDueOdo (e.g. 5250 km), triggers overdue push alert
+    const overdueBike: Motorcycle = { ...TEST_BIKE, odometer: 5250 };
+    const overdueTriggered = checkAndTriggerMaintenanceNotifications(overdueBike, reminders);
+    expect(overdueTriggered).toHaveLength(1);
+    expect(overdueTriggered[0].type).toBe('overdue');
+    expect(overdueTriggered[0].reminderId).toBe('rem-oil');
   });
 });
 
@@ -180,3 +241,4 @@ describe('Fuel Log & Per-Bike Fuel Stats', () => {
     expect(shiftManilaMonthKey('2026-12', 1)).toBe('2027-01');
   });
 });
+

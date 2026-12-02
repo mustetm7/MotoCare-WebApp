@@ -2051,13 +2051,17 @@ export interface PermanentAccountDeletionSummary {
   deletedMotorcyclesCount: number;
   deletedRemindersCount: number;
   deletedServiceRecordsCount: number;
+  deletedExpensesCount: number;
+  deletedFeedbackCount: number;
   deletedPaymentSubmissionsCount: number;
+  deletedPaymentReferencesCount: number;
 }
 
 /**
  * Permanently deletes a user's MotoCare account and all associated personal data:
  * (a) Re-authenticates the user first (Google popup or Email/Password credential).
- * (b) Deletes reminders, service records, pending payment submissions, then motorcycles
+ * (b) Deletes reminders, service records, expenses, feedback, pending payment submissions
+ *     (along with their reserved `/paymentReferences/{refHash}` locks), then motorcycles
  *     via the atomic `deleteMotorcycleFromFirestore` transaction so `bikeCount` reaches 0.
  * (c) Deletes the `/users/{uid}` document only after `bikeCount` is 0.
  * (d) Calls Firebase Auth `deleteUser` last and purges local storage caches.
@@ -2087,10 +2091,19 @@ export async function permanentlyDeleteUserAccount(
   // (a) Re-authenticate first
   await reauthenticateUserForDeletion(targetUser, password);
 
-  // (b) Query and delete reminders, service records, pending payment submissions, then motorcycles
-  const [remindersSnap, recordsSnap, paymentsSnap, motorcyclesSnap] = await Promise.all([
+  // (b) Query and delete reminders, service records, expenses, feedback, pending payment submissions, then motorcycles
+  const [
+    remindersSnap,
+    recordsSnap,
+    expensesSnap,
+    feedbackSnap,
+    paymentsSnap,
+    motorcyclesSnap,
+  ] = await Promise.all([
     getDocs(query(collection(db, 'reminders'), where('userId', '==', uid))),
     getDocs(query(collection(db, 'serviceRecords'), where('userId', '==', uid))),
+    getDocs(query(collection(db, 'expenses'), where('userId', '==', uid))),
+    getDocs(query(collection(db, 'feedback'), where('userId', '==', uid))),
     getDocs(query(collection(db, 'paymentSubmissions'), where('userId', '==', uid))),
     getDocs(query(collection(db, 'motorcycles'), where('userId', '==', uid))),
   ]);
@@ -2107,13 +2120,35 @@ export async function permanentlyDeleteUserAccount(
     deletedServiceRecordsCount++;
   }
 
+  let deletedExpensesCount = 0;
+  for (const expDoc of expensesSnap.docs) {
+    await deleteDoc(expDoc.ref);
+    deletedExpensesCount++;
+  }
+
+  let deletedFeedbackCount = 0;
+  for (const fbDoc of feedbackSnap.docs) {
+    await deleteDoc(fbDoc.ref);
+    deletedFeedbackCount++;
+  }
+
   let deletedPaymentSubmissionsCount = 0;
+  let deletedPaymentReferencesCount = 0;
   const pendingSubmissionDocs = paymentsSnap.docs.filter(
     (d) => d.data()?.status === 'pending_approval'
   );
   for (const payDoc of pendingSubmissionDocs) {
+    const payData = payDoc.data();
     const batch = writeBatch(db);
     batch.delete(payDoc.ref);
+    if (
+      payData?.referenceHash &&
+      typeof payData.referenceHash === 'string' &&
+      payData.referenceHash.trim().length > 0
+    ) {
+      batch.delete(doc(db, 'paymentReferences', payData.referenceHash.trim()));
+      deletedPaymentReferencesCount++;
+    }
     batch.set(
       doc(db, 'users', uid),
       {
@@ -2151,7 +2186,10 @@ export async function permanentlyDeleteUserAccount(
     deletedMotorcyclesCount,
     deletedRemindersCount,
     deletedServiceRecordsCount,
+    deletedExpensesCount,
+    deletedFeedbackCount,
     deletedPaymentSubmissionsCount,
+    deletedPaymentReferencesCount,
   };
 }
 

@@ -75,6 +75,10 @@ const inMemoryFirestore: Record<string, Map<string, Record<string, any>>> = {
   motorcycles: new Map(),
   reminders: new Map(),
   serviceRecords: new Map(),
+  expenses: new Map(),
+  feedback: new Map(),
+  paymentSubmissions: new Map(),
+  paymentReferences: new Map(),
 };
 
 const activeSnapshotListeners: Record<
